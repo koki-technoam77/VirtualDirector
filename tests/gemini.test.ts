@@ -1,0 +1,38 @@
+import { expect, test } from "vitest";
+import { createGemini } from "../app/lib/gemini.server";
+
+const schema = { type: "object", properties: { a: { type: "number" } }, required: ["a"] };
+const reply = (text: string) =>
+  new Response(JSON.stringify({ steps: [{ type: "model_output", content: [{ type: "text", text }] }] }), { status: 200 });
+
+function fakeFetch(texts: string[]) {
+  const calls: any[] = [];
+  const f = (async (url: string, init: any) => {
+    calls.push({ url, body: JSON.parse(init.body) });
+    return reply(texts[calls.length - 1]);
+  }) as unknown as typeof fetch;
+  return { f, calls };
+}
+
+test("スキーマに合わない返事は1回だけやり直す", async () => {
+  const { f, calls } = fakeFetch(['{"a":"x"}', '{"a":1}']);
+  const out = await createGemini("k", f).json<{ a: number }>({ model: "m", text: "t", schema });
+  expect(out.a).toBe(1);
+  expect(calls).toHaveLength(2);
+});
+test("2回続けて合わなければ例外を投げる", async () => {
+  const { f, calls } = fakeFetch(["{}", "not json"]);
+  await expect(createGemini("k", f).json({ model: "m", text: "t", schema })).rejects.toThrow("スキーマに合いません");
+  expect(calls).toHaveLength(2);
+});
+test("動画の区間指定と文字起こしだけの指定を送る", async () => {
+  const { f, calls } = fakeFetch(['{"a":1}']);
+  await createGemini("k", f).json({
+    model: "m", text: "t", schema,
+    videos: [{ uri: "https://www.youtube.com/watch?v=x", startSec: 10, endSec: 20, transcriptOnly: true }],
+  });
+  const [video, text] = calls[0].body.input;
+  expect(video).toEqual({ type: "video", uri: "https://www.youtube.com/watch?v=x",
+    processing: { type: "static", start_offset: "10s", end_offset: "20s", content_layers: ["transcript"] } });
+  expect(text.type).toBe("text");
+});

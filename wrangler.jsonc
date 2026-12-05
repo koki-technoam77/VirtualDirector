@@ -1,0 +1,63 @@
+/**
+ * For more details on how to configure Wrangler, refer to:
+ * https://developers.cloudflare.com/workers/wrangler/configuration/
+ */
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "video-factory",
+	"compatibility_date": "2026-12-01",
+	"main": "./workers/app.ts",
+	"observability": {
+		"enabled": true
+	},
+	"upload_source_maps": true,
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "video-factory",
+			"database_id": "7789a7c1-f4b4-4d29-ad00-25c48b774912",
+			"migrations_dir": "migrations"
+		}
+	],
+	"r2_buckets": [
+		{ "binding": "BUCKET", "bucket_name": "video-factory" }
+	],
+	"workflows": [
+		{ "name": "video-factory-research", "binding": "RESEARCH_WORKFLOW", "class_name": "ResearchWorkflow" }
+	],
+	// ffmpeg renderer. The Durable Object picks image and size in code (ctx.container.start).
+	"containers": [
+		{
+			"class_name": "RenderContainer",
+			"scheduling_policy": "durable_object",
+			"images": { "base": { "dockerfile": "./container/Dockerfile", "build_context": "." } }
+		}
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "RENDER_CONTAINER", "class_name": "RenderContainer" }]
+	},
+	"exports": {
+		"RenderContainer": { "type": "durable-object", "storage": "sqlite" }
+	}
+	/**
+	 * Smart Placement
+	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
+	 */
+	// "placement": {  "mode": "smart" }
+	/**
+	 * Bindings
+	 * Bindings allow your Worker to interact with resources on the Cloudflare Developer Platform, including
+	 * databases, object storage, AI inference, real-time communication and more.
+	 * https://developers.cloudflare.com/workers/runtime-apis/bindings/
+	 */
+	/**
+	 * Static Assets
+	 * https://developers.cloudflare.com/workers/static-assets/binding/
+	 */
+	// "assets": {  "directory": "./public/",  "binding": "ASSETS" }
+	/**
+	 * Service Bindings (communicate between multiple Workers)
+	 * https://developers.cloudflare.com/workers/wrangler/configuration/#service-bindings
+	 */
+	// "services": [  {   "binding": "MY_SERVICE",   "service": "my-service"  } ]
+}

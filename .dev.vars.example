@@ -1,0 +1,15 @@
+GEMINI_API_KEY=
+YOUTUBE_API_KEY=
+R2_ACCOUNT_ID=
+R2_ACCESS_KEY_ID=
+R2_SECRET_ACCESS_KEY=
+LOCAL_DEV=
+LOCAL_BASE_URL=
+# Local-only debug route for the render container (api/debug/render). Never put these in wrangler.jsonc.
+# DEBUG_CONTAINER_BASE_URL is how the Docker container reaches the dev server (needs `wrangler dev --ip 0.0.0.0` / vite --host).
+DEBUG_ROUTES=
+DEBUG_CONTAINER_BASE_URL=
+
+# URL of the shorts-pipeline service (no auth; do not expose publicly).
+# Unset outside local development: generation then answers 503 「準備中」. With LOCAL_DEV=1 it defaults to http://localhost:3470.
+SHORTS_PIPELINE_URL=http://localhost:3470

@@ -1,9 +1,10 @@
-# 動画ファクトリー（VirtualDirector）
+# Video Factory
 
 > 動画を始めたいけれど、まだ始められていない会社のための、ショート動画づくりサービス。
 
-ハッカソン用のプロジェクトです。このリポジトリに、アイデア・決めたこと・コードをすべて置きます。
+ハッカソン用のプロジェクトです。プロジェクトの名前は **Video Factory** です（以前は「動画ファクトリー」と呼んでいました。リポジトリの名前は VirtualDirector のままです）。このリポジトリに、アイデア・決めたこと・コードをすべて置きます。
 
+- **いま見られるもの（試作）：https://video-factory.alex-weber-k.workers.dev** （ランディングページ。入力欄はまだ動きません。作業中のブランチは `prototype`）
 - 元のメモ：[docs/idea-memo.md](docs/idea-memo.md)
 - 決めたことの記録：[docs/decisions.md](docs/decisions.md)
 - 設計書：[docs/design.md](docs/design.md)
@@ -70,7 +71,53 @@ flowchart LR
 決まり次第、[docs/decisions.md](docs/decisions.md) に移します。
 
 - **締め切りと、デモの見せ方**
-- **役割分担**
+- **役割分担**（字幕とBGMは Koki。それ以外の分け方は未定）
+- **Koki の字幕・BGMの処理と、Cloudflare 側の流れのつなぎ方**
+
+## 動かし方（ローカル）
+
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars        # 値を入れる（.dev.vars は git に入れない）
+pnpm exec wrangler d1 migrations apply video-factory --local
+pnpm dev                              # http://localhost:5173/
+pnpm test                             # vitest run
+pnpm typecheck
+```
+
+ローカルでは R2 の署名つきURLが使えないので、`.dev.vars` に次の2行を入れて開発用の中継（`/api/dev/r2/*`）を使います。この中継は `LOCAL_DEV=1` のときだけ動き、それ以外は 404 を返します。
+
+```
+LOCAL_DEV=1
+LOCAL_BASE_URL=http://localhost:5173
+```
+
+（`LOCAL_BASE_URL` は `pnpm dev` が使うポートに合わせます。公開先には入れません。）
+
+試しにプロジェクトの行を入れるには：
+`pnpm exec wrangler d1 execute video-factory --local --command "INSERT INTO projects (id,url,status) VALUES ('p1','https://example.com','proposed')"`
+そのあと http://localhost:5173/app/p/p1 で動画を送れます。
+
+公開先のURL：未公開
+
+## 公開するとき
+
+- バケット `video-factory` に、ブラウザからの `PUT` を許す CORS を設定します（`<公開先のオリジン>` は実際のURLに置き換える）。
+
+```json
+[
+  {
+    "AllowedOrigins": ["<公開先のオリジン>"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+  設定は `wrangler r2 bucket cors set video-factory --file cors.json`、またはダッシュボードの R2 > バケット > 設定 > CORS で行えます。
+- Worker のシークレットに `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` を入れます（R2 の API トークンを作る）。`LOCAL_DEV` と `LOCAL_BASE_URL` は入れません。
 
 ## リポジトリの構成
 
@@ -81,6 +128,9 @@ docs/decisions.md    決めたことの記録
 docs/research.md     調べたこと（出典つき）
 docs/design.md       プロトタイプの設計書
 docs/plan.md         実装計画（16のタスクと分担）
+app/                 アプリ本体（React Router、Cloudflare Workers）
+migrations/          D1 のマイグレーション
+tests/               テスト
 ```
 
 ## 進め方のお願い
