@@ -19,7 +19,27 @@ The AI never publishes on its own.
 - A quote is valid only if it is an exact substring of the transcript after whitespace
   normalisation. Invalid quotes block publishing.
 - Publishing requires `consent === true`.
-- Never invent numbers. If there is no data, say so in the UI.
+- Numbers the app itself computes and displays (counts, analytics) must come from real data.
+  If there is no data, say so in the UI.
+- Ruling (after request 002 failed review six times): the rule above is about app-computed
+  numbers only. Code must NOT try to judge whether prose is factually supported. Remove any
+  heuristic that detects numbers or number words in AI-written or human-written text.
+  AI-written text is always shown as a proposal; checking its claims is the editor's job,
+  and the editor checklist is where the product asks for that check.
+- A pick without an explicit, valid angle index is rejected.
+
+## Design rulings (added after request 002 failed review three times)
+- Quote verification has ONE implementation: `lib/quote.ts`. A quote is verified when,
+  after whitespace normalisation, it is an exact substring of the transcript AND both ends
+  of the match fall on word-segment boundaries of the transcript as computed by
+  `Intl.Segmenter(undefined, { granularity: "word" })`. No hand-written word-boundary or
+  punctuation heuristics. This must work for Japanese and English
+  ("We can" is not a quote of "We cannot"; "続けます。" is a quote of "続けます。明日も。").
+- Three angles count as different only if their three lead quotes are different after
+  normalisation (case, whitespace and punctuation ignored). Otherwise show a retry message.
+- The server never trusts a transcript or quote sent back from the browser. A proposal is
+  stored server-side under an id; picking sends only the proposal id and the angle index.
+- File names for new content use a random id suffix, so two saves can never collide.
 
 ## LLM access
 - Server-side only, through a single module `lib/llm.ts` (OpenAI-compatible chat endpoint).
