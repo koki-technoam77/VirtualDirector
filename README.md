@@ -6,6 +6,7 @@
 
 - 元のメモ：[docs/idea-memo.md](docs/idea-memo.md)
 - 決めたことの記録：[docs/decisions.md](docs/decisions.md)
+- 調べたこと：[docs/research.md](docs/research.md)
 
 ## 何を作るのか
 
@@ -66,9 +67,8 @@ flowchart LR
 
 決まり次第、[docs/decisions.md](docs/decisions.md) に移します。
 
-- **「改善を回す」とは何を変えることか**　撮り直すのか、同じ素材を切り出し直すのか、その両方か。デモの作り方がここで決まります。
-- **動画の切り出しをどこで動かすか**　Cloudflare Workers の中では ffmpeg をそのまま動かせないため、別の手段が要ります。
-- **競合動画の「視聴者がどこまで見たか」をどう手に入れるか**　YouTube の公開APIで取れるのは再生数・高評価数・コメント数などで、他のチャンネルの視聴維持率は取れない見込みです（要確認）。取れない場合に何で代わりにするかを決める必要があります。
+- **動画の切り出しをどこで動かすか**　Cloudflare Workers の中では ffmpeg をそのまま動かせません。使える手段と制約は [docs/research.md](docs/research.md) にまとめています。
+- **競合動画の「視聴者がどこまで見たか」の代わりに何を使うか**　他のチャンネルの視聴維持率は、YouTube のAPIでは取れないことを確認しました（[docs/research.md](docs/research.md)）。代わりの材料を決める必要があります。
 - **競合の動画をどう選ぶか**
 - **締め切りと、デモの見せ方**
 - **役割分担**
@@ -79,6 +79,7 @@ flowchart LR
 README.md            このファイル。プロジェクトの核
 docs/idea-memo.md    最初のアイデアメモ（原文のまま）
 docs/decisions.md    決めたことの記録
+docs/research.md     調べたこと（出典つき）
 ```
 
 ## 進め方のお願い
