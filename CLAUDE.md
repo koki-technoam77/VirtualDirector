@@ -207,3 +207,36 @@ Steps 1-2 are built by teammates and are out of scope here.
   counts visible characters only. Neither is a defect.
 - `lib/asr.ts` must follow the OpenAI provider ruling above now (not in a later request): no
   request and no credential is ever sent to any other host.
+
+## Scope update (17:55): this repo is the generation pipeline
+Teammates build the product UI. This repo's job: a recording is uploaded, finished shorts come
+out. Do not add or polish editor-desk UI. Existing desk pages may stay as they are.
+
+### Pipeline rules (request 015)
+- `lib/pipeline.ts` exposes one function that takes a recording and produces up to three
+  shorts: store the recording, transcribe, propose the shorts plan, then render every proposed
+  short automatically. Steps run in order; progress is written to
+  `content/videos/<id>/job.json` as `{ status: "queued"|"running"|"done"|"failed", step, error?, updatedAt }`.
+- Ruling change: rendering no longer needs expert approval. Shorts are generated as drafts
+  right after upload. Approval and consent gate PUBLISHING only (unchanged there).
+- Result file `content/videos/<id>/result.json`: `{ id, sourceSeconds, shorts: [{ id, hook,
+  title, description, seconds, file, vtt, cautions: string[] }] }` where `file` and `vtt` are
+  URL paths under `/videos/`.
+- CLI: `npm run shorts -- <path-to-recording> [--max 3] [--target 60]` runs the pipeline,
+  prints one progress line per step and the result JSON at the end, and exits non-zero on failure.
+- HTTP API for the teammates' UI (enabled only when `DESK_ENABLED=1`, otherwise 404):
+  - `POST /api/shorts` — raw recording in the body, `x-filename` and optional `x-title`
+    headers; returns `{ id }` immediately and continues in the background.
+  - `GET /api/shorts/<id>` — returns the job (`status`, `step`, `error`) and, when done, the result.
+  - Both send `Access-Control-Allow-Origin: *` and answer `OPTIONS`, because the UI may run on
+    another local port. This is a local development API with no accounts; say so in the README.
+- A minimal results page `/shorts/<id>` (also only when `DESK_ENABLED=1`): shows the job status
+  and, when done, each short with a video player, hook, title, description, length, cautions
+  and a download link. Plain markup; teammates will replace it.
+- Remotion robustness: pass `timeoutInMilliseconds: 240000` to `selectComposition` and
+  `renderMedia`; bundle once per process and reuse the bundle for all shorts; render shorts one
+  after another, never in parallel.
+- `npm run desk` and `npm run shorts` read `LLM_API_KEY` from the macOS keychain
+  (`security find-generic-password -s c0mpiled15-llm -a openai -w`) when the variable is not
+  already set; if missing, print one clear line and exit. Never log or store the key.
+- Unit tests mock transcription, the LLM and rendering. No test calls the network or Remotion.
