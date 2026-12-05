@@ -46,7 +46,7 @@ ${previous}
 
 RE-REVIEW RULES (this is a re-review of a fix):
 1. First verify, one by one, whether each item above is now fixed. Report any that is still unfixed as "blocking".
-2. Then report a NEW blocking finding ONLY if it is (a) a regression introduced by the fix, (b) a security, privacy or data-loss problem, or (c) a direct violation of an acceptance criterion on the main user path.
+2. The full review against the acceptance criteria happened on attempt 1. This attempt is a fix-verification review. Report a NEW blocking finding ONLY if it is (a) a regression introduced by the fix that breaks the main user path, or (b) a security, privacy or data-loss problem that a single user doing the normal flow would actually hit.
 3. Any other newly noticed issue MUST be "advisory". Do not keep moving the goalposts between attempts.
 `;
 }
