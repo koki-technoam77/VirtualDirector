@@ -40,7 +40,7 @@ test("channels：登録者数が非公開なら null", async () => {
 });
 test("APIの失敗は例外にする（URL＝キーは載せない）", async () => {
   const { f } = fakeFetch({ error: { message: "quotaExceeded" } }, 403);
-  const err = await createYouTube("SECRETKEY", f).searchShorts("x").catch(e => e as Error);
+  const err = await createYouTube("SECRETKEY", f).searchShorts("x").then(() => new Error("no throw"), (e: Error) => e);
   expect(err.message).toContain("403");
   expect(err.message).not.toContain("SECRETKEY");
 });
