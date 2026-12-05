@@ -20,6 +20,17 @@ export function fakeGemini(replies: unknown[]): Gemini & { calls: Array<Paramete
   };
 }
 
+// A fake fetch that records requests and answers from a fixed handler.
+export function fakeFetch(handler: (url: string, init: RequestInit) => Response | Promise<Response>): typeof fetch & { calls: Array<{ url: string; init: RequestInit }> } {
+  const calls: Array<{ url: string; init: RequestInit }> = [];
+  const impl = async (input: RequestInfo | URL, init: RequestInit = {}) => {
+    const url = String(input);
+    calls.push({ url, init });
+    return handler(url, init);
+  };
+  return Object.assign(impl, { calls }) as typeof fetch & { calls: Array<{ url: string; init: RequestInit }> };
+}
+
 // 決まった結果を返す偽の YouTube。searchShorts に来た検索語を queries に残す。
 export function fakeYouTube(opts: {
   searchResults?: Record<string, string[]>; throwOnSearch?: Error; videos?: RawVideo[]; channels?: RawChannel[];

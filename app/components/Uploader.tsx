@@ -1,5 +1,7 @@
 import { useRef, useState } from "react";
 
+import { primaryButton } from "./Research";
+
 type State =
   | { kind: "idle" }
   | { kind: "uploading"; percent: number }
@@ -68,22 +70,35 @@ export function Uploader({ projectId, onUploaded }: { projectId: string; onUploa
           if (f) void send(f);
         }}
       />
-      <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className="rounded bg-black px-4 py-2 text-white disabled:opacity-50">
+      <button type="button" disabled={busy} onClick={() => inputRef.current?.click()} className={primaryButton}>
         動画を選ぶ
       </button>
       {state.kind === "uploading" && (
-        <div>
-          <progress value={state.percent} max={100} className="w-full" />
-          <p>{state.percent}% 送っています。この画面を開いたままにしてください。</p>
+        <div role="status" className="space-y-2">
+          <div
+            role="progressbar"
+            aria-label="送信の進み具合"
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={state.percent}
+            className="h-2 overflow-hidden rounded-full bg-stone-200"
+          >
+            <div className="h-full rounded-full bg-accent" style={{ width: `${state.percent}%` }} />
+          </div>
+          <p className="leading-7 text-stone-700">{state.percent}% 送っています。この画面を開いたままにしてください。</p>
         </div>
       )}
-      {state.kind === "registering" && <p>登録しています…</p>}
-      {state.kind === "done" && <p>送れました。</p>}
+      {state.kind === "registering" && (
+        <p role="status" className="leading-7 text-stone-700">
+          登録しています…
+        </p>
+      )}
+      {state.kind === "done" && <p className="font-bold">送れました。</p>}
       {state.kind === "failed" && (
-        <div role="alert">
-          <p>{state.message}</p>
+        <div role="alert" className="space-y-3">
+          <p className="font-bold text-red-700">{state.message}</p>
           {file && (
-            <button type="button" onClick={() => void send(file)} className="rounded border px-4 py-2">
+            <button type="button" onClick={() => void send(file)} className={primaryButton}>
               もう一度送る
             </button>
           )}

@@ -1,0 +1,13 @@
+[
+  {"file": "pop-1.mp3", "kind": "pop", "seconds": 0.10, "pack": "Kenney Interface Sounds"},
+  {"file": "pop-2.mp3", "kind": "pop", "seconds": 0.13, "pack": "Kenney Interface Sounds"},
+  {"file": "click-soft.mp3", "kind": "click", "seconds": 0.08, "pack": "Kenney UI Audio"},
+  {"file": "click-1.mp3", "kind": "click", "seconds": 0.10, "pack": "Kenney Interface Sounds"},
+  {"file": "click-2.mp3", "kind": "click", "seconds": 0.04, "pack": "Kenney Interface Sounds"},
+  {"file": "whoosh-1.mp3", "kind": "whoosh", "seconds": 1.00, "pack": "Kenney Interface Sounds"},
+  {"file": "whoosh-2.mp3", "kind": "whoosh", "seconds": 1.00, "pack": "Kenney Interface Sounds"},
+  {"file": "whoosh-3.mp3", "kind": "whoosh", "seconds": 0.42, "pack": "Kenney Interface Sounds"},
+  {"file": "whoosh-4.mp3", "kind": "whoosh", "seconds": 0.53, "pack": "Kenney Interface Sounds"},
+  {"file": "ding-soft.mp3", "kind": "ding", "seconds": 0.29, "pack": "Kenney Interface Sounds"},
+  {"file": "ding-2.mp3", "kind": "ding", "seconds": 0.28, "pack": "Kenney Interface Sounds"}
+]

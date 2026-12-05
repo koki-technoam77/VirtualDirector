@@ -6,7 +6,7 @@ import type { Rubric, ScriptLine } from "../lib/types";
 // プロジェクトの画面の「① 調査」「② 提案」「⑥ 参考にした動画」。
 
 export const focusRing = "focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-stone-900";
-const primaryButton =
+export const primaryButton =
   `rounded-full bg-accent px-6 py-3 text-base font-bold text-stone-950 hover:bg-[#f2c900] disabled:cursor-not-allowed disabled:bg-stone-200 disabled:text-stone-600 motion-safe:transition-colors ${focusRing}`;
 export const card = "rounded-3xl border border-stone-200 bg-white p-6 sm:p-8";
 

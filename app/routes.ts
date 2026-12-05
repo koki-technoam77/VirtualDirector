@@ -10,6 +10,8 @@ export default [
   route("api/proposals/:id/choose", "routes/api.proposals.$id.choose.ts"),
   route("api/projects/:id/upload-url", "routes/api.projects.$id.upload-url.ts"),
   route("api/projects/:id/takes", "routes/api.projects.$id.takes.ts"),
+  route("api/projects/:id/generate", "routes/api.projects.$id.generate.ts"),
+  route("api/projects/:id/generation/:jobId", "routes/api.projects.$id.generation.$jobId.ts"),
   route("api/media/:projectId/*", "routes/api.media.$projectId.$.ts"),
   route("api/debug/render", "routes/api.debug.render.ts"),
   route("api/dev/r2/*", "routes/api.dev.r2.$.ts"),
