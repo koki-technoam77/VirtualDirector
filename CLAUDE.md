@@ -59,3 +59,43 @@ The AI never publishes on its own.
 - TypeScript, App Router. Pure logic lives in `lib/` with vitest unit tests next to it.
 - Small files, early returns, no magic numbers, no new dependencies unless the spec needs one.
 - UI copy in English. Article content may be Japanese or English.
+
+## Product direction update (16:40): "Anyone Can Be a Video Editor-in-Chief"
+Seed: a busy expert (for example a clinic director) wants a video channel but has no time.
+The AI is the editor-in-chief and editor: it plans the video, tells a staff member exactly
+what to record, turns the recording into a cut, and asks the expert only for quick approvals.
+The article flow already built stays; videos are a second content type on the same site.
+
+### Video structure
+- `content/videos/<id>/video.json` — `id, title, description, chapters[], status
+  ("recorded" | "cut-proposed" | "approved" | "rendered" | "published"), consent,
+  expertApproved, createdAt, publishedAt, brief?`
+- `content/videos/<id>/transcript.json` — `segments: [{ index, start, end, text }]` (seconds).
+- `content/videos/<id>/cutplan.json` — `keep: [{ segmentIndex, reason, approved: true|false|null }]`,
+  plus the proposed title, description and chapters.
+- `content/videos/<id>/source.*` — the uploaded recording. Git-ignored.
+- `public/videos/<id>.mp4` and `public/videos/<id>.vtt` — the rendered video and subtitles.
+
+### Rules that code must enforce for video
+- A cut plan may only reference segment indexes that exist in the transcript.
+- Words shown or subtitled for a segment are always the transcript text, never AI rewrites.
+- Rendering uses only segments with `approved === true`, and requires `expertApproved === true`.
+- Publishing requires a rendered file, `expertApproved === true` and `consent === true`.
+
+### Media and speech rules
+- ffmpeg/ffprobe are called only from `lib/media.ts`, with `execFile` and argument arrays
+  (never a shell string). File paths are built by code from the video id (id pattern
+  `[a-z0-9-]+`), never taken from user input.
+- Uploads go through a route handler under `app/desk/api/` that streams to disk
+  (limit 300 MB). Do not send recordings through server actions.
+- Speech-to-text goes only through `lib/asr.ts`: extract mono 16 kHz MP3 with ffmpeg, then
+  `POST https://api.shisa.ai/asr/srt/audio_llm` with JSON `{ audio: <base64>, vad: "segments" }`
+  and `Authorization: Bearer <LLM_API_KEY>`; the response has `segments: [{ start, end, text }]`.
+  (Endpoint shape is from the provider's docs and not yet exercised with a real key: keep the
+  parser tolerant and the error message readable.)
+- LLM: set `LLM_BASE_URL` to `https://api.shisa.ai/openai/v1` and `LLM_MODEL` to
+  `shisa-ai/shisa-v2.1-llama3.3-70b` in `lib/llm-config.ts`.
+- Unit tests mock `lib/asr.ts`, `lib/llm.ts` and `lib/media.ts`. One integration test may run
+  real ffmpeg on a generated test tone and must skip itself when ffmpeg is missing.
+- Out of scope: uploading to YouTube, accounts, multi-user, mobile-specific layouts beyond
+  a single-column card that works at phone width.
