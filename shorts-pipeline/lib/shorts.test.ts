@@ -89,6 +89,12 @@ describe("proposal (criteria 1 and 2)", () => {
     expect("plan" in parsed && parsed.plan.shorts).toHaveLength(1);
   });
 
+  it("stores only emphasis words found in the short's own kept text, at most three", () => {
+    const withMarks = { ...short("Hook", [1, 2]), emphasis: ["One", "Three", "Two", "Nope", "One."] };
+    const parsed = parseShortPlan(reply([withMarks]), segments);
+    expect("plan" in parsed && parsed.plan.shorts[0].emphasis).toEqual(["One", "Two", "One."]);
+  });
+
   const refused: [string, string, RegExp][] = [
     ["a hook over 28 characters", reply([short("x".repeat(29), [1])]), /hook longer than 28/],
     ["a short over 60 seconds", reply([short("h", [1, 3, 4])]), /70 seconds, over the 60-second limit/],

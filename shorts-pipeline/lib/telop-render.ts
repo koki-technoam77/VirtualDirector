@@ -10,6 +10,8 @@ export type TelopJob = {
   captions: Caption[];
   durationInFrames: number;
   hook?: string; // on-screen title card at the start (never the expert's words)
+  emphasis?: string[]; // already checked against the kept transcript text
+  channelName?: string; // end card text; no name, no end card
 };
 
 const COMPOSITION_ID = "TelopVideo";
@@ -40,6 +42,8 @@ export async function renderTelops(job: TelopJob, root = process.cwd()): Promise
       videoFile: SOURCE_NAME,
       captions: job.captions,
       hook: job.hook ?? "",
+      emphasis: job.emphasis ?? [],
+      channelName: job.channelName ?? "",
       durationInFrames: job.durationInFrames,
       fps: FPS,
       width: WIDTH,

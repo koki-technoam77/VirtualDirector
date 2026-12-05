@@ -6,16 +6,40 @@ export type TelopProps = {
   videoFile: string; // file name inside the bundle's public dir
   captions: Caption[];
   hook?: string; // title card over the first seconds
+  emphasis?: string[]; // words drawn in the accent colour (already checked against the transcript)
+  channelName?: string; // end card text
   durationInFrames: number;
   fps: number;
   width: number;
   height: number;
 };
 
+// Studio sample: `npm run studio` generates public/sample.mp4 (5 s) next to these captions.
+const SAMPLE_SECONDS = 5;
+const sampleCaptions: Caption[] = [
+  {
+    text: "Small habits change everything.",
+    startMs: 0,
+    endMs: 2500,
+    clipStartMs: 0,
+    clipEndMs: 5000,
+    spans: [
+      { text: "Small ", startMs: 0, endMs: 500 },
+      { text: "habits ", startMs: 500, endMs: 1200 },
+      { text: "change ", startMs: 1200, endMs: 1900 },
+      { text: "everything.", startMs: 1900, endMs: 2500 },
+    ],
+  },
+  { text: "二つ目のテロップです。", startMs: 2500, endMs: 5000, clipStartMs: 0, clipEndMs: 5000 },
+];
+
 const defaultProps: TelopProps = {
-  videoFile: "cut.mp4",
-  captions: [],
-  durationInFrames: TELOP_FPS,
+  videoFile: "sample.mp4",
+  captions: sampleCaptions,
+  hook: "Sample hook title",
+  emphasis: ["habits"],
+  channelName: "Sample Channel",
+  durationInFrames: TELOP_FPS * SAMPLE_SECONDS,
   fps: TELOP_FPS,
   width: TELOP_WIDTH,
   height: TELOP_HEIGHT,

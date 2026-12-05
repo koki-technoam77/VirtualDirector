@@ -1,7 +1,16 @@
 // Pure telop helpers. No imports: Remotion's bundler and the smoke script both load this file.
 
 // clipStartMs/clipEndMs: the kept range (one shot between cuts) the page belongs to.
-export type Caption = { text: string; startMs: number; endMs: number; clipStartMs?: number; clipEndMs?: number };
+// spans (only with real word timings): pieces of `text`, each with the time of its word.
+export type CaptionSpan = { text: string; startMs: number; endMs: number };
+export type Caption = {
+  text: string;
+  startMs: number;
+  endMs: number;
+  clipStartMs?: number;
+  clipEndMs?: number;
+  spans?: CaptionSpan[];
+};
 export type TimedWord = { word: string; start: number; end: number };
 // start/end/words are on the joined-video timeline, in seconds.
 export type TimedText = { start: number; end: number; text: string; words?: TimedWord[] };
@@ -143,9 +152,31 @@ function normalise(pages: Caption[]): Caption[] {
     const prev = out[out.length - 1];
     const startMs = prev ? Math.max(p.startMs, prev.startMs) : p.startMs;
     if (prev && prev.endMs > startMs) prev.endMs = Math.max(prev.startMs + 1, startMs);
-    out.push({ text: p.text, startMs, endMs: Math.max(startMs + 1, p.endMs) });
+    out.push({ ...p, startMs, endMs: Math.max(startMs + 1, p.endMs) });
   }
   return out;
+}
+
+// Pieces of a page, each tagged with the time of its word. Characters that are not letters or
+// digits stay with the piece before them. Joining the pieces gives the page text back.
+function spansOf(page: string, wordIdx: number[], words: TimedWord[], clamp: (n: number) => number): CaptionSpan[] {
+  const spans: CaptionSpan[] = [];
+  let key = 0;
+  let current = -1;
+  for (const ch of Array.from(page)) {
+    if (KEY_CHAR.test(ch)) {
+      const w = wordIdx[key++];
+      if (w !== current || spans.length === 0) {
+        current = w;
+        const word = words[w];
+        spans.push({ text: ch, startMs: clamp(word.start * MS_PER_SECOND), endMs: clamp(word.end * MS_PER_SECOND) });
+        continue;
+      }
+    }
+    if (spans.length === 0) spans.push({ text: "", startMs: 0, endMs: 0 });
+    spans[spans.length - 1].text += ch;
+  }
+  return spans.filter((s) => s.text !== "");
 }
 
 // Uses real word timings: each letter/digit gets a time inside its word, and a page takes the
@@ -153,7 +184,8 @@ function normalise(pages: Caption[]): Caption[] {
 function shareByWords(pages: string[], words: TimedWord[], startMs: number, endMs: number): Caption[] | null {
   const times: { s: number; e: number }[] = [];
   const spoken: string[] = [];
-  for (const w of words) {
+  const wordOf: number[] = [];
+  for (const [wi, w] of words.entries()) {
     if (!Number.isFinite(w?.start) || !Number.isFinite(w?.end)) return null;
     const chars = keyChars(String(w.word ?? ""));
     const span = (w.end - w.start) * MS_PER_SECOND;
@@ -161,6 +193,7 @@ function shareByWords(pages: string[], words: TimedWord[], startMs: number, endM
       const s = w.start * MS_PER_SECOND + (span * k) / chars.length;
       times.push({ s, e: s + span / chars.length });
       spoken.push(ch);
+      wordOf.push(wi);
     });
   }
   const text = pages.flatMap(keyChars);
@@ -172,8 +205,9 @@ function shareByWords(pages: string[], words: TimedWord[], startMs: number, endM
       const b = a + keyChars(p).length;
       const s = a < times.length ? times[a].s : times[times.length - 1].e;
       const e = b > a ? times[b - 1].e : s;
+      const spans = spansOf(p, wordOf.slice(a, b), words, clamp);
       a = b;
-      return { text: p, startMs: clamp(s), endMs: clamp(e) };
+      return { text: p, startMs: clamp(s), endMs: clamp(e), spans };
     }),
   );
 }
@@ -200,13 +234,13 @@ export function buildCaptions(cues: TimedText[]): Caption[] {
 
 const MIN_PAGE_FRAMES = 3;
 
-export type PageWindow = { text: string; from: number; duration: number };
+export type PageWindow = { text: string; from: number; duration: number; spans?: CaptionSpan[] };
 
 // Frame windows of the pages. Each page is clamped inside its kept range (start frame floored,
 // end not after the range's last frame) and never overlaps the previous page. A page shorter than
 // MIN_PAGE_FRAMES is merged into its neighbour in the same range. Pages outside the video are dropped.
 export function captionWindows(captions: Caption[], fps: number, totalFrames: number): PageWindow[] {
-  type Page = { text: string; from: number; to: number; clip: string };
+  type Page = { text: string; from: number; to: number; clip: string; spans?: CaptionSpan[] };
   const pages: Page[] = [];
   for (const c of captions) {
     const clipFrom = Math.max(0, msToFrame(c.clipStartMs ?? 0, fps));
@@ -219,7 +253,7 @@ export function captionWindows(captions: Caption[], fps: number, totalFrames: nu
     // The floored start is the shared boundary: the previous page ends where this one begins.
     if (sameClip && prev.to > from) prev.to = Math.max(prev.from, from);
     const to = Math.min(clipTo, msToFrame(c.endMs, fps));
-    pages.push({ text: c.text, from, to: Math.max(from, to), clip });
+    pages.push({ text: c.text, from, to: Math.max(from, to), clip, spans: c.spans });
   }
   // Merge short pages into a neighbour of the same range.
   for (let i = 0; i < pages.length; ) {
@@ -231,6 +265,7 @@ export function captionWindows(captions: Caption[], fps: number, totalFrames: nu
     }
     const before = near === pages[i - 1];
     near.text = before ? near.text + p.text : p.text + near.text;
+    near.spans = near.spans && p.spans ? (before ? [...near.spans, ...p.spans] : [...p.spans, ...near.spans]) : undefined;
     near.from = Math.min(near.from, p.from);
     near.to = Math.max(near.to, p.to);
     pages.splice(i, 1);
@@ -238,7 +273,7 @@ export function captionWindows(captions: Caption[], fps: number, totalFrames: nu
   }
   return pages
     .filter((p) => p.to > p.from)
-    .map((p) => ({ text: p.text, from: p.from, duration: p.to - p.from }));
+    .map((p) => ({ text: p.text, from: p.from, duration: p.to - p.from, ...(p.spans ? { spans: p.spans } : {}) }));
 }
 
 export function msToFrame(ms: number, fps: number): number {
