@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { handleCreateProject, normalizeSiteUrl } from "../app/lib/intake";
+import { handleCreateProject, intakeErrorMessage, normalizeSiteUrl } from "../app/lib/intake";
 
 function deps() {
   const created: string[] = [];
@@ -51,4 +51,12 @@ test("作るのに失敗したら、JSON は 500、フォームは理由つき�
   expect((await handleCreateProject(jsonReq({ url: "https://ex.jp/" }), failing)).status).toBe(500);
   const form = await handleCreateProject(formReq({ url: "https://ex.jp/" }), failing);
   expect(form.headers.get("Location")).toBe("/?error=server#start");
+});
+
+test("トップに戻ってきた理由のコードは、決まったものだけ文に変える（継承したキーは無視）", () => {
+  expect(intakeErrorMessage("url")).toBe("URLは https:// から始まる形で入れてください。");
+  expect(intakeErrorMessage("server")).toContain("始められませんでした");
+  for (const code of ["__proto__", "constructor", "toString", "hasOwnProperty", "nope", "", null]) {
+    expect(intakeErrorMessage(code)).toBeNull();
+  }
 });

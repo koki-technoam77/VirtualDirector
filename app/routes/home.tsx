@@ -1,7 +1,7 @@
 import { useSearchParams } from "react-router";
 
 import type { Route } from "./+types/home";
-import { INTAKE_ERRORS, type IntakeError } from "../lib/intake";
+import { intakeErrorMessage } from "../lib/intake";
 import { HeroFlow } from "../components/landing/HeroFlow";
 import { RecutRounds } from "../components/landing/RecutRounds";
 import { SamplePhone, VideoPlaceholder } from "../components/landing/SamplePhone";
@@ -219,8 +219,7 @@ const fieldClass =
 function StartForm() {
   const formProps = INTAKE_OPEN ? { method: "post" as const, action: "/api/projects" } : {};
   // POST /api/projects が受け付けなかったときは /?error=... に戻ってくる
-  const code = useSearchParams()[0].get("error");
-  const error = code && code in INTAKE_ERRORS ? INTAKE_ERRORS[code as IntakeError] : null;
+  const error = intakeErrorMessage(useSearchParams()[0].get("error"));
   return (
     <form {...formProps} className="rounded-3xl border border-stone-200 bg-stone-50 p-6 sm:p-8">
       <div>

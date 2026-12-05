@@ -7,6 +7,11 @@ export const INTAKE_ERRORS = {
 } as const;
 export type IntakeError = keyof typeof INTAKE_ERRORS;
 
+// /?error=... のコードを画面の文に変える。in だと __proto__ などの継承したキーに当たるので、自分のキーだけ見る
+export function intakeErrorMessage(code: string | null): string | null {
+  return code && Object.hasOwn(INTAKE_ERRORS, code) ? INTAKE_ERRORS[code as IntakeError] : null;
+}
+
 const MAX_URL_LENGTH = 2000;
 
 export function normalizeSiteUrl(raw: unknown): string | null {
