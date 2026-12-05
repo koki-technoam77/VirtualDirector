@@ -70,7 +70,8 @@ flowchart LR
 決まり次第、[docs/decisions.md](docs/decisions.md) に移します。
 
 - **締め切りと、デモの見せ方**
-- **役割分担**
+- **役割分担**（字幕とBGMは Koki。それ以外の分け方は未定）
+- **Koki の字幕・BGMの処理と、Cloudflare 側の流れのつなぎ方**
 
 ## 動かし方（ローカル）
 

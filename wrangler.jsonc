@@ -14,12 +14,11 @@
 		"enabled": true
 	},
 	"upload_source_maps": true,
-	// database_id はプレースホルダ。リモートの D1 を作ったら本物のIDに差し替える（ローカルでは使われない）。
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "video-factory",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "7789a7c1-f4b4-4d29-ad00-25c48b774912",
 			"migrations_dir": "migrations"
 		}
 	],
