@@ -1,11 +1,13 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ChatMessage } from "@/lib/llm";
-import { detectSilences, joinSegments, OUTPUT_FPS, type TimeRange } from "@/lib/media";
+import { detectSilences, frameCount, joinSegments, OUTPUT_FPS, type TimeRange } from "@/lib/media";
 import { buildTimeline, keepRanges, type TimelineSegment } from "@/lib/timeline";
-import { parseIsoDate } from "@/lib/articles";
+import { parseIsoDate } from "@/lib/dates";
 import { buildCaptions } from "@/lib/telop";
 import { acceptEmphasis, MAX_EMPHASIS } from "@/lib/effects";
+import { acceptMusic, listMusic, musicPath, SFX_DIR, SFX_FILES } from "@/lib/music";
+import { cutFramesOf } from "@/lib/sound";
 import { renderTelops, type TelopJob } from "@/lib/telop-render";
 import { formatSeconds, keptSeconds, NEEDS_TRANSCRIPT, type ChatFn, type KeepItem } from "@/lib/cutplan";
 import { toVtt, type Cue } from "@/lib/render";
@@ -19,6 +21,9 @@ export type Short = {
   description: string;
   keep: KeepItem[];
   emphasis?: string[]; // words the model marked; only words found in the kept text are stored
+  music?: string; // file name in assets/bgm picked by the model; absent = no music
+  musicOn?: boolean; // switches; absent means on
+  effectsOn?: boolean;
   status: ShortStatus;
   consent: boolean;
   publishedAt: string | null;
@@ -91,7 +96,7 @@ export function readShortSeconds(id: string, shortId: string, root = process.cwd
   }
 }
 
-export type PlanOptions = { max?: number; target?: number };
+export type PlanOptions = { max?: number; target?: number; tracks?: string[] };
 const planMax = (o?: PlanOptions) => Math.min(Math.max(1, Math.floor(o?.max ?? MAX_SHORTS)), MAX_SHORTS);
 const planTarget = (o?: PlanOptions) =>
   Math.min(o?.target && o.target > 0 ? o.target : MAX_SHORT_SECONDS, MAX_SHORT_SECONDS);
@@ -104,8 +109,11 @@ export function buildShortMessages(segments: Segment[], opts?: PlanOptions): Cha
       content:
         "You are the editor-in-chief of a clinic's short-video channel. From the transcript, propose up to " +
         `${planMax(opts)} separate short vertical videos. Reply with one JSON object only: ` +
-        '{"shorts":[{"hook":string,"title":string,"description":string,"emphasis":[string],' +
+        '{"shorts":[{"hook":string,"title":string,"description":string,"emphasis":[string],"music":string or null,' +
         '"keep":[{"segmentIndex":number,"reason":"one line","caution":"one line or null"}]}]}. ' +
+        (opts?.tracks?.length
+          ? `"music" is exactly one of these file names, the one whose mood fits the short: ${opts.tracks.join(", ")}. `
+          : '"music" is always null. ') +
         `"hook" is a short on-screen title of at most ${MAX_HOOK_CHARS} characters (not something the expert said). ` +
         `"emphasis" lists up to ${MAX_EMPHASIS} words to highlight, copied exactly from the kept segments. ` +
         `Each short must add up to at most ${planTarget(opts)} seconds, and a segment may be used by one short only. ` +
@@ -172,8 +180,10 @@ export function parseShortPlan(raw: string, segments: Segment[], opts?: PlanOpti
         error: `${label} is ${formatSeconds(seconds)} seconds, over the ${planTarget(opts)}-second limit. Nothing was saved. Please ask again.`,
       };
     }
+    const music = acceptMusic(item.music, opts?.tracks ?? []);
     shorts.push({
       id: `s${n + 1}`,
+      ...(music ? { music } : {}),
       hook: item.hook.trim(),
       title: item.title.trim(),
       description: item.description.trim(),
@@ -235,14 +245,15 @@ export async function proposeShorts(
   if (existing?.shorts.some((s) => s.status === "published")) {
     return { ok: false, error: "Some shorts are published. Unpublish them before asking for a new plan." };
   }
+  const planOpts = { ...opts, tracks: opts?.tracks ?? listMusic(root) };
   let raw: string;
   try {
-    raw = await chat(buildShortMessages(segments, opts));
+    raw = await chat(buildShortMessages(segments, planOpts));
   } catch (e) {
     const why = e instanceof Error ? e.message : "unknown error";
     return { ok: false, error: `The AI editor-in-chief could not be reached: ${why}` };
   }
-  const parsed = parseShortPlan(raw, segments, opts);
+  const parsed = parseShortPlan(raw, segments, planOpts);
   if ("error" in parsed) return { ok: false, error: parsed.error };
   // The old plan is replaced as a whole: its made files and subtitles go with it.
   for (const s of existing?.shorts ?? []) removeMade(id, s.id, root);
@@ -280,6 +291,33 @@ export function decideShort(id: string, shortId: string, approved: boolean, root
   for (const k of short.keep) k.approved = approved;
   writeShortPlan(id, plan, root);
   return { ok: true };
+}
+
+// Per-short switches; the other switch and the plan are left alone.
+export function setShortSound(
+  id: string,
+  shortId: string,
+  sw: { music?: boolean; effects?: boolean },
+  root = process.cwd(),
+): Result {
+  const found = locate(id, shortId, root);
+  if ("error" in found) return { ok: false, error: found.error };
+  const { plan, short } = found;
+  if (typeof sw.music === "boolean") short.musicOn = sw.music;
+  if (typeof sw.effects === "boolean") short.effectsOn = sw.effects;
+  writeShortPlan(id, plan, root);
+  return { ok: true };
+}
+
+// Sound options for the renderer: music only if switched on and the file exists.
+export function soundJob(short: Short, root: string): Pick<TelopJob, "musicPath" | "effects" | "sfx"> {
+  const music = short.musicOn !== false && short.music ? musicPath(short.music, root) : undefined;
+  const sfx = {
+    pop: path.join(root, ...SFX_DIR, SFX_FILES.pop),
+    whoosh: path.join(root, ...SFX_DIR, SFX_FILES.whoosh),
+    ding: path.join(root, ...SFX_DIR, SFX_FILES.ding),
+  };
+  return { ...(music && fs.existsSync(music) ? { musicPath: music } : {}), effects: short.effectsOn !== false, sfx };
 }
 
 // The channel name for the end card: `channelName` in video.json (a string), else none.
@@ -342,6 +380,8 @@ export async function renderShort(
       hook: short.hook,
       emphasis: acceptEmphasis(short.emphasis, chosen.map((s) => s.text).join("\n")),
       channelName: channelNameOf(id, root),
+      cutFrames: cutFramesOf(timeline.ranges.map(frameCount)),
+      ...soundJob(short, root),
     });
     fs.writeFileSync(staged[1].tmp, toVtt(cues));
     fs.writeFileSync(staged[2].tmp, JSON.stringify({ cues, seconds: timeline.totalFrames / OUTPUT_FPS }, null, 2));

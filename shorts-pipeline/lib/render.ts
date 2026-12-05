@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { detectSilences, joinSegments, type TimeRange } from "@/lib/media";
 import { buildTimeline, keepRanges, type TimelineSegment } from "@/lib/timeline";
-import { parseIsoDate } from "@/lib/articles";
+import { parseIsoDate } from "@/lib/dates";
 import { buildCaptions } from "@/lib/telop";
 import { renderTelops, type TelopJob } from "@/lib/telop-render";
 import { renderableSegments, readCutPlan, type Chapter } from "@/lib/cutplan";

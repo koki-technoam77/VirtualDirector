@@ -4,7 +4,8 @@ import path from "node:path";
 import { afterAll, describe, expect, it, vi } from "vitest";
 import { readJob, readResult, runPipeline, startShortsJob, type PipelineDeps } from "@/lib/pipeline";
 import { writeVideo } from "@/lib/videos";
-import { shortMediaPath } from "@/lib/shorts";
+import { readShortPlan, shortMediaPath } from "@/lib/shorts";
+import { parseCliArgs } from "@/lib/shorts-cli";
 
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "pipeline-"));
 afterAll(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -62,6 +63,19 @@ const deps = (over: Partial<PipelineDeps> = {}): Partial<PipelineDeps> => ({
   ...over,
 });
 
+describe("sound switches on the CLI", () => {
+  it("parses --no-music and --no-effects", () => {
+    expect(parseCliArgs(["a.mp4", "--no-music"])).toEqual({ file: "a.mp4", music: false });
+    expect(parseCliArgs(["a.mp4", "--no-effects", "--no-music"])).toEqual({ file: "a.mp4", music: false, effects: false });
+    expect(parseCliArgs(["a.mp4"])).toEqual({ file: "a.mp4" });
+    expect(parseCliArgs(["a.mp4", "--no-music-for", "s2,s3", "--no-effects-for", "s2"])).toEqual({
+      file: "a.mp4",
+      perShort: { s2: { music: false, effects: false }, s3: { music: false } },
+    });
+    expect(parseCliArgs(["a.mp4", "--no-music-for"])).toHaveProperty("error");
+  });
+});
+
 describe("runPipeline", () => {
   it("transcribes, plans and renders every short, then writes the result", async () => {
     setup("v-ok");
@@ -83,6 +97,22 @@ describe("runPipeline", () => {
     const render = vi.fn(renderOk);
     await runPipeline("v-draft", { root, deps: deps({ render }) });
     expect(render).toHaveBeenCalledTimes(2);
+  });
+
+  it("applies the music and effects switches to every short before rendering", async () => {
+    setup("v-sw");
+    const seen: unknown[] = [];
+    const render: PipelineDeps["render"] = async (id, sid, r) => {
+      const s = readShortPlan(id, r)!.shorts.find((x) => x.id === sid)!;
+      seen.push([s.musicOn, s.effectsOn]);
+      return renderOk(id, sid, r);
+    };
+    await runPipeline("v-sw", { root, music: false, effects: false, deps: deps({ render }) });
+    expect(seen).toEqual([[false, false], [false, false]]);
+    setup("v-sw2");
+    seen.length = 0;
+    await runPipeline("v-sw2", { root, effects: false, deps: deps({ render }) });
+    expect(seen).toEqual([[undefined, false], [undefined, false]]);
   });
 
   it("fails at transcription with the step and error, and shows no shorts", async () => {

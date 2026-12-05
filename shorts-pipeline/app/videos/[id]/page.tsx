@@ -1,5 +1,5 @@
 import { notFound } from "next/navigation";
-import { formatPublishedDate } from "@/lib/articles";
+import { formatPublishedDate } from "@/lib/dates";
 import {
   getPublishedShort,
   listPublishedShorts,

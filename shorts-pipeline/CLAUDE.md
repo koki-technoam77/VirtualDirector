@@ -255,3 +255,14 @@ out. Do not add or polish editor-desk UI. Existing desk pages may stay as they a
 - Request 013 is visuals only (telop animation, hook title card, progress bar, zoom, end card,
   emphasis colour, `remotion/theme.ts`, `npm run studio`). Request 016 is sound only
   (loudness normalisation, music pick and mix, sound effects).
+- Defect seen in a real render (fix in request 016's build if touched, otherwise leave): a
+  caption page rendered on three lines. A page must fit two lines at the theme font size; the
+  splitter's maximum characters per page must be derived from the width budget so this holds.
+- Shorts are 20 to 60 seconds (team rule). A proposed short under 20 seconds is rejected by code
+  and the model is asked once to extend it or merge topics; if it still fails, that short is dropped.
+- Ruling (after request 016 failed review three times): "the voice stays clearly louder" is
+  defined by fixed levels, not by a per-word guarantee. The voice is normalised to the target
+  loudness; music plays at a fixed gain of -22 dB or lower and effects at -16 dB or lower relative
+  to full scale (named constants in `remotion/theme.ts`). Meeting those constants satisfies the
+  requirement. Per-word ducking or measuring individual words is out of scope and can never be a
+  blocking finding.

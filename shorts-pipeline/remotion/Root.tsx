@@ -8,6 +8,9 @@ export type TelopProps = {
   hook?: string; // title card over the first seconds
   emphasis?: string[]; // words drawn in the accent colour (already checked against the transcript)
   channelName?: string; // end card text
+  cutFrames?: number[]; // frames where a cut between kept ranges happens
+  musicFile?: string; // file in the public dir; empty = no music
+  effects?: boolean; // pop, whoosh, ding (sfx-*.mp3 in the public dir)
   durationInFrames: number;
   fps: number;
   width: number;

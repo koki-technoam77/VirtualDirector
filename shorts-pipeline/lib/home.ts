@@ -1,4 +1,4 @@
-import { parseIsoDate } from "@/lib/articles";
+import { parseIsoDate } from "@/lib/dates";
 import { shortPublicUrl, type PublishedShort } from "@/lib/shorts";
 
 export type HomeItem = { kind: "video"; href: string; title: string; summary: string; publishedAt: string };
