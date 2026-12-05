@@ -102,3 +102,15 @@ export function extractAudio(sourcePath: string, outPath: string): Promise<void>
     });
   });
 }
+
+// Length of a recording in seconds, read with ffprobe.
+export function probeDuration(sourcePath: string): Promise<number> {
+  const args = ["-v", "error", "-show_entries", "format=duration", "-of", "default=nw=1:nk=1", sourcePath];
+  return new Promise((resolve, reject) => {
+    execFile("ffprobe", args, { timeout: FFMPEG_TIMEOUT_MS }, (err, out) => {
+      const n = Number(String(out).trim());
+      if (err || !Number.isFinite(n)) return reject(new Error("ffprobe could not read the recording length"));
+      resolve(n);
+    });
+  });
+}

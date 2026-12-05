@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { ChatMessage } from "@/lib/llm";
-import { detectSilences, joinSegments, type TimeRange } from "@/lib/media";
+import { detectSilences, joinSegments, OUTPUT_FPS, type TimeRange } from "@/lib/media";
 import { buildTimeline, keepRanges, type TimelineSegment } from "@/lib/timeline";
 import { parseIsoDate } from "@/lib/articles";
 import { buildCaptions } from "@/lib/telop";
@@ -78,18 +78,34 @@ export function readShortCues(id: string, shortId: string, root = process.cwd())
   }
 }
 
-export function buildShortMessages(segments: Segment[]): ChatMessage[] {
+// Length of the finished short as stored by the render (timeline after silence trimming).
+export function readShortSeconds(id: string, shortId: string, root = process.cwd()): number | null {
+  if (!VIDEO_ID.test(id) || !SHORT_ID.test(shortId)) return null;
+  try {
+    const r = JSON.parse(fs.readFileSync(cuesFile(id, shortId, root), "utf8"));
+    return typeof r?.seconds === "number" && Number.isFinite(r.seconds) ? r.seconds : null;
+  } catch {
+    return null;
+  }
+}
+
+export type PlanOptions = { max?: number; target?: number };
+const planMax = (o?: PlanOptions) => Math.min(Math.max(1, Math.floor(o?.max ?? MAX_SHORTS)), MAX_SHORTS);
+const planTarget = (o?: PlanOptions) =>
+  Math.min(o?.target && o.target > 0 ? o.target : MAX_SHORT_SECONDS, MAX_SHORT_SECONDS);
+
+export function buildShortMessages(segments: Segment[], opts?: PlanOptions): ChatMessage[] {
   const lines = segments.map((s) => `${s.index} [${s.start}-${s.end}s] ${s.text}`).join("\n");
   return [
     {
       role: "system",
       content:
         "You are the editor-in-chief of a clinic's short-video channel. From the transcript, propose up to " +
-        `${MAX_SHORTS} separate short vertical videos. Reply with one JSON object only: ` +
+        `${planMax(opts)} separate short vertical videos. Reply with one JSON object only: ` +
         '{"shorts":[{"hook":string,"title":string,"description":string,' +
         '"keep":[{"segmentIndex":number,"reason":"one line","caution":"one line or null"}]}]}. ' +
         `"hook" is a short on-screen title of at most ${MAX_HOOK_CHARS} characters (not something the expert said). ` +
-        `Each short must add up to at most ${MAX_SHORT_SECONDS} seconds, and a segment may be used by one short only. ` +
+        `Each short must add up to at most ${planTarget(opts)} seconds, and a segment may be used by one short only. ` +
         "Use only segment numbers from the transcript. Set caution only when a kept segment may be a " +
         "publishing problem (promise of results, comparison with other clinics, a patient's story).",
     },
@@ -100,7 +116,7 @@ export function buildShortMessages(segments: Segment[]): ChatMessage[] {
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
 // Returns the shorts (each "proposed", kept segments in transcript order) or a readable error.
-export function parseShortPlan(raw: string, segments: Segment[]): { plan: ShortPlan } | { error: string } {
+export function parseShortPlan(raw: string, segments: Segment[], opts?: PlanOptions): { plan: ShortPlan } | { error: string } {
   const trimmed = raw.trim();
   let data: Record<string, unknown> | null;
   try {
@@ -110,8 +126,8 @@ export function parseShortPlan(raw: string, segments: Segment[]): { plan: ShortP
   }
   const list = data?.shorts;
   if (!Array.isArray(list) || list.length === 0) return { error: BAD_SHORTS };
-  if (list.length > MAX_SHORTS) {
-    return { error: `The plan has more than ${MAX_SHORTS} shorts. Nothing was saved. Please ask again.` };
+  if (list.length > planMax(opts)) {
+    return { error: `The plan has more than ${planMax(opts)} shorts. Nothing was saved. Please ask again.` };
   }
   const valid = new Set(segments.map((s) => s.index));
   const usedBy = new Map<number, number>();
@@ -145,9 +161,9 @@ export function parseShortPlan(raw: string, segments: Segment[]): { plan: ShortP
     }
     keep.sort((a, b) => a.segmentIndex - b.segmentIndex);
     const seconds = keptSeconds(keep, segments);
-    if (seconds > MAX_SHORT_SECONDS) {
+    if (seconds > planTarget(opts)) {
       return {
-        error: `${label} is ${formatSeconds(seconds)} seconds, over the ${MAX_SHORT_SECONDS}-second limit. Nothing was saved. Please ask again.`,
+        error: `${label} is ${formatSeconds(seconds)} seconds, over the ${planTarget(opts)}-second limit. Nothing was saved. Please ask again.`,
       };
     }
     shorts.push({
@@ -198,7 +214,12 @@ export function shortViews(plan: ShortPlan, segments: Segment[]): ShortView[] {
   });
 }
 
-export async function proposeShorts(id: string, chat: ChatFn, root = process.cwd()): Promise<Result> {
+export async function proposeShorts(
+  id: string,
+  chat: ChatFn,
+  root = process.cwd(),
+  opts?: PlanOptions,
+): Promise<Result> {
   const video = readVideo(id, root);
   if (!video) return { ok: false, error: "Video not found." };
   const segments = readSegments(id, root);
@@ -209,12 +230,12 @@ export async function proposeShorts(id: string, chat: ChatFn, root = process.cwd
   }
   let raw: string;
   try {
-    raw = await chat(buildShortMessages(segments));
+    raw = await chat(buildShortMessages(segments, opts));
   } catch (e) {
     const why = e instanceof Error ? e.message : "unknown error";
     return { ok: false, error: `The AI editor-in-chief could not be reached: ${why}` };
   }
-  const parsed = parseShortPlan(raw, segments);
+  const parsed = parseShortPlan(raw, segments, opts);
   if ("error" in parsed) return { ok: false, error: parsed.error };
   // The old plan is replaced as a whole: its made files and subtitles go with it.
   for (const s of existing?.shorts ?? []) removeMade(id, s.id, root);
@@ -262,16 +283,18 @@ export async function renderShort(
   telop: TelopFn = renderTelops,
   piecesOf?: (s: Segment) => TimeRange[], // overrides the default silence trimming (tests)
   detect: (source: string) => Promise<TimeRange[]> = detectSilences,
+  draft = false, // pipeline drafts: no expert approval is needed to make the video
 ): Promise<Result> {
   const found = locate(id, shortId, root);
   if ("error" in found) return { ok: false, error: found.error };
   const { plan, short } = found;
   if (short.status === "published") return { ok: false, error: IS_PUBLISHED };
-  if (short.status !== "approved" && short.status !== "rendered") return { ok: false, error: NOT_APPROVED };
+  const makeable = draft ? ["proposed", "approved", "rendered"] : ["approved", "rendered"];
+  if (!makeable.includes(short.status)) return { ok: false, error: NOT_APPROVED };
   const all = readSegments(id, root);
   if (!all) return { ok: false, error: NEEDS_TRANSCRIPT };
   const byIndex = new Map(all.map((s) => [s.index, s]));
-  const chosen = short.keep.flatMap((k) => (k.approved === true && byIndex.has(k.segmentIndex) ? [byIndex.get(k.segmentIndex)!] : []));
+  const chosen = short.keep.flatMap((k) => ((draft ? k.approved !== false : k.approved === true) && byIndex.has(k.segmentIndex) ? [byIndex.get(k.segmentIndex)!] : []));
   if (chosen.length === 0) return { ok: false, error: NOT_APPROVED };
   const source = findSource(id, root);
   if (!source) return { ok: false, error: NO_RECORDING };
@@ -302,7 +325,7 @@ export async function renderShort(
       hook: short.hook,
     });
     fs.writeFileSync(staged[1].tmp, toVtt(cues));
-    fs.writeFileSync(staged[2].tmp, JSON.stringify({ cues }, null, 2));
+    fs.writeFileSync(staged[2].tmp, JSON.stringify({ cues, seconds: timeline.totalFrames / OUTPUT_FPS }, null, 2));
     // Everything is staged; swap in, remembering old files so a failure can undo it.
     for (const f of staged) {
       const bak = fs.existsSync(f.final) ? `${f.final}.bak` : null;
@@ -334,6 +357,8 @@ export function publishShort(id: string, shortId: string, agreed: boolean, root 
   if (short.status !== "rendered" || !fs.existsSync(shortMediaPath(id, shortId, "mp4", root))) {
     return { ok: false, error: NOT_RENDERED };
   }
+  // Drafts are made without approval, so approval is checked here instead.
+  if (!short.keep.every((k) => k.approved === true)) return { ok: false, error: NOT_APPROVED };
   if (!agreed) return { ok: false, error: NEED_CONSENT };
   short.consent = true;
   short.status = "published";

@@ -127,3 +127,12 @@ ledger (`162e7d7`, recorded at run time) no longer exists; the same commit is
 ## Telops
 
 "Make the video" cuts the approved segments with ffmpeg and burns telops onto a 1080x1920 video with Remotion (`remotion/`). Remotion has its own licence terms (see remotion.dev/license). `npm run telop:smoke` really renders a 3-second test clip.
+
+## Shorts pipeline (upload to finished shorts)
+
+A recording goes in, up to three finished 1080x1920 shorts come out (transcribe, plan, render each as a draft).
+Approval and consent gate publishing only.
+
+- CLI: `npm run shorts -- <path-to-recording> [--max 3] [--target 60]` prints one line per step and the result JSON; the exit code is non-zero on failure. `LLM_API_KEY` is read from the macOS keychain (`security find-generic-password -s c0mpiled15-llm -a openai -w`) when it is not set.
+- HTTP (only when `DESK_ENABLED=1`, otherwise 404): `POST /api/shorts` (raw recording body, `x-filename` and optional `x-title` headers) returns `{ id }` at once; `GET /api/shorts/<id>` returns `status`, `step`, `error` and, when done, the `result`. Results page: `/shorts/<id>`.
+- This is a **local development API without accounts**: it answers `OPTIONS` and sends `Access-Control-Allow-Origin: *` so screens on another local port can call it. Do not expose it to a network.
