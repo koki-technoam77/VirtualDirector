@@ -10,7 +10,7 @@ const REPO_URL = "https://github.com/koki-technoam77/VirtualDirector";
 
 export function meta({}: Route.MetaArgs) {
   return [
-    { title: "動画ファクトリー｜URLを入れるだけで、ショート動画づくりが始まる" },
+    { title: "Video Factory｜URLを入れるだけで、ショート動画づくりが始まる" },
     {
       name: "description",
       content:
@@ -44,7 +44,7 @@ function Logo() {
           <path d="M3 1.8v8.4L10 6z" />
         </svg>
       </span>
-      動画ファクトリー
+      Video Factory
     </span>
   );
 }
@@ -128,7 +128,7 @@ export default function Home() {
               ))}
             </div>
             <p className="mt-10 text-lg leading-8 font-bold sm:text-xl">
-              動画ファクトリーは、この2つを<span className={marker}>代わりに引き受けます。</span>
+              Video Factoryは、この2つを<span className={marker}>代わりに引き受けます。</span>
             </p>
           </div>
         </section>
