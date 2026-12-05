@@ -52,7 +52,7 @@ export default function ProjectPage({ params, loaderData }: Route.ComponentProps
             <SectionHeading id="shoot-heading">③ 撮影</SectionHeading>
             {chosen ? (
               <div className="mt-4 space-y-4">
-                <p className="leading-7 text-stone-700">選んだ案の台本を見ながら、スマートフォンで10分ほど撮って、ここから送ってください。</p>
+                <p className="leading-7 text-stone-700">選んだ案の台本を見ながら、スマートフォンで3分ほど撮って、ここから送ってください。</p>
                 <Uploader projectId={params.id} onUploaded={setTakeId} />
               </div>
             ) : (

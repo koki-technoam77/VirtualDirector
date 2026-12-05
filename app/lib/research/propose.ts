@@ -40,7 +40,7 @@ function prompt(args: { profile: SiteProfile; pages: Page[]; rubric: Rubric; rul
     "サイトから取り出した事実：\n" + profile.facts.map(f => `- ${f.claim}（${f.sourceUrl}／引用：${f.sourceQuote}）`).join("\n"),
     "採点基準（id：名前 — 5点の状態）：\n" + rubric.criteria.map(c => `- ${c.id}：${c.name} — ${c.good}`).join("\n"),
     scriptRules.length > 0 ? "これまでの撮影から分かった、台本についての学び：\n" + scriptRules.map(r => `- ${r.text}`).join("\n") : "",
-    `この事業者のオーナーが撮るとよい動画を${COUNT}つ提案してください。1つの案は、スマートフォンで10分ほど撮る1回の撮影です。その撮影から20〜60秒のショート動画を3本切り出します。`,
+    `この事業者のオーナーが撮るとよい動画を${COUNT}つ提案してください。1つの案は、スマートフォンで3分ほど撮る1回の撮影です。その撮影から20〜60秒のショート動画を3本切り出します。`,
     "各案：id（p1・p2・p3）、title（案の名前）、why（勧める理由。サイトのどの内容にもとづくか、採点基準のどの項目に効くか）、" +
       "criteria（効く採点基準の id。上の一覧にある id だけ）、talkingPoints（話してほしいことを3〜6個）、script（話し言葉の台本。6〜12文）。",
     "script の各文：text（話す文）、factual（事業者についての事実を述べる文なら true、挨拶・意見・呼びかけなら false）。" +
