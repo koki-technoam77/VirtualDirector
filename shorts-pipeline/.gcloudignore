@@ -1,0 +1,11 @@
+node_modules
+.next
+.git
+content
+public/videos
+assets/bgm/*.mp3
+assets/bgm/*.wav
+factory
+.studio
+*.tsbuildinfo
+next-env.d.ts
