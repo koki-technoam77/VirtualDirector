@@ -1,11 +1,11 @@
 import { redactUrls } from "../../container/src/redact";
 import { isGenerationPlaceholder, type Db } from "./db.server";
 import { JOB_ID } from "./generation-view";
-import { isLocalDev } from "./r2.server";
+import { isLocalDev, presignGet, type R2Env } from "./r2.server";
 
 // Thin adapter between this app and the standalone shorts-pipeline service.
 // The pipeline turns one recording into up to three finished vertical shorts.
-// It has no authentication, so never expose it publicly.
+// When SHORTS_PIPELINE_TOKEN is set, every call carries it; without it the service must not be public.
 
 export const DEFAULT_PIPELINE_URL = "http://localhost:3470";
 
@@ -14,6 +14,7 @@ export const NOT_CONFIGURED_MESSAGE = "動画づくりの機能は準備中で�
 export const FAILED_MESSAGE = "動画づくりに失敗しました。もう一度お試しください";
 export const TOO_LARGE_MESSAGE = "動画が大きすぎます（300MBまで）";
 export const UNAVAILABLE_MESSAGE = "動画づくりの機能にいまつながりません。少し時間をおいてお試しください";
+export const CONNECTION_MESSAGE = "動画づくりのサービスにつながりませんでした。設定を確かめています";
 export const JOB_NOT_FOUND_MESSAGE = "動画づくりの記録が見つかりません";
 export const NO_USABLE_SHORTS_MESSAGE = "ショート動画を表示できませんでした。もう一度お試しください";
 export const NO_SPEECH_MESSAGE = "録画から話し声を聞き取れませんでした。声が入った動画を送ってください";
@@ -22,7 +23,11 @@ export const STARTING_MESSAGE = "動画づくりを始めているところで�
 const SERVICE_NO_SPEECH = "No speech was found in this recording.";
 
 export type FetchImpl = typeof fetch;
-export type ShortsPipelineEnv = { SHORTS_PIPELINE_URL?: string; LOCAL_DEV?: string };
+export type ShortsPipelineEnv = {
+  SHORTS_PIPELINE_URL?: string;
+  SHORTS_PIPELINE_TOKEN?: string;
+  LOCAL_DEV?: string;
+} & Pick<R2Env, "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY">;
 
 export type GeneratedShort = {
   id: string;
@@ -67,6 +72,12 @@ const logDetail = (what: string, detail: unknown) =>
 const serviceError = (parsed: unknown): string =>
   typeof (parsed as { error?: unknown } | undefined)?.error === "string" ? (parsed as { error: string }).error : "";
 
+// A secret set from piped output may end in a newline; an all-whitespace value counts as unset.
+const tokenFrom = (env: ShortsPipelineEnv): string | undefined => env.SHORTS_PIPELINE_TOKEN?.trim() || undefined;
+
+// Two service variants check the token in different headers, so both are sent. Never log these.
+const authHeaders = (token?: string): Record<string, string> => (token ? { authorization: `Bearer ${token}`, "x-pipeline-token": token } : {});
+
 async function call(fetchImpl: FetchImpl, url: string, init: RequestInit): Promise<unknown> {
   let response: Response;
   try {
@@ -77,6 +88,11 @@ async function call(fetchImpl: FetchImpl, url: string, init: RequestInit): Promi
   }
   const parsed: unknown = await response.json().catch(() => undefined);
   if (!response.ok) {
+    if (response.status === 401 || response.status === 403) {
+      // The service's own text is left out: a refusal may echo what we sent.
+      console.error(`shorts-pipeline: ${init.method} ${redactUrls(url)} answered ${response.status}: the token was refused or is missing`);
+      throw new PipelineError(CONNECTION_MESSAGE);
+    }
     logDetail(`${init.method} ${url} answered ${response.status}`, serviceError(parsed));
     if (response.status === 413) throw new PipelineError(TOO_LARGE_MESSAGE, 413);
     if (response.status === 404) throw new PipelineError(JOB_NOT_FOUND_MESSAGE, 404);
@@ -91,19 +107,29 @@ async function call(fetchImpl: FetchImpl, url: string, init: RequestInit): Promi
 
 export async function startGeneration(args: {
   baseUrl: string;
-  body: ReadableStream | Blob | ArrayBuffer;
+  // Pull mode: a link the service downloads itself (Cloud Run refuses bodies over 32 MiB).
+  sourceUrl?: string;
+  // Streaming mode (local development): the recording itself is the request body.
+  body?: ReadableStream | Blob | ArrayBuffer;
   filename: string;
   title?: string;
   contentType?: string;
   contentLength?: number;
+  token?: string;
   fetchImpl?: FetchImpl;
 }): Promise<string> {
-  const headers: Record<string, string> = { "x-filename": encodeURIComponent(args.filename) };
-  if (args.title) headers["x-title"] = encodeURIComponent(args.title);
-  if (args.contentType) headers["content-type"] = args.contentType;
-  if (args.contentLength !== undefined) headers["content-length"] = String(args.contentLength);
-  // duplex is required by Node's fetch when the body is a stream.
-  const init = { method: "POST", headers, body: args.body, duplex: "half" } as RequestInit;
+  let init: RequestInit;
+  if (args.sourceUrl) {
+    const headers = { ...authHeaders(args.token), "content-type": "application/json" };
+    init = { method: "POST", headers, body: JSON.stringify({ sourceUrl: args.sourceUrl, filename: args.filename, title: args.title }) };
+  } else {
+    const headers: Record<string, string> = { ...authHeaders(args.token), "x-filename": encodeURIComponent(args.filename) };
+    if (args.title) headers["x-title"] = encodeURIComponent(args.title);
+    if (args.contentType) headers["content-type"] = args.contentType;
+    if (args.contentLength !== undefined) headers["content-length"] = String(args.contentLength);
+    // duplex is required by Node's fetch when the body is a stream.
+    init = { method: "POST", headers, body: args.body, duplex: "half" } as RequestInit;
+  }
   const url = `${args.baseUrl}/api/shorts`;
   const parsed = (await call(args.fetchImpl ?? fetch, url, init)) as { id?: unknown };
   // The id is stored and later put into a service path, so it must be a plain job id.
@@ -148,9 +174,9 @@ function toShort(baseUrl: string, s: RawShort): GeneratedShort | null {
   };
 }
 
-export async function getGeneration(args: { baseUrl: string; jobId: string; fetchImpl?: FetchImpl }): Promise<Generation> {
+export async function getGeneration(args: { baseUrl: string; jobId: string; token?: string; fetchImpl?: FetchImpl }): Promise<Generation> {
   const url = `${args.baseUrl}/api/shorts/${encodeURIComponent(args.jobId)}`;
-  const raw = (await call(args.fetchImpl ?? fetch, url, { method: "GET" })) as RawGeneration;
+  const raw = (await call(args.fetchImpl ?? fetch, url, { method: "GET", headers: authHeaders(args.token) })) as RawGeneration;
   const status = STATUSES.find(s => s === raw.status);
   if (!status) {
     logDetail(`GET ${url}`, `unknown status ${String(raw.status)}`);
@@ -180,12 +206,19 @@ const DEFAULT_EXTENSION = "mp4";
 
 const extensionFor = (contentType: string | undefined): string => VIDEO_EXTENSIONS[(contentType ?? "").split(";")[0].trim().toLowerCase()] ?? DEFAULT_EXTENSION;
 
+const SOURCE_LINK_SECONDS = 3600;
+
+// Real presigned links need the three R2 secrets, and never in local development (those links point at the dev relay,
+// which a hosted service cannot reach).
+const canPresign = (env: ShortsPipelineEnv): boolean =>
+  !isLocalDev(env) && Boolean(env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY);
+
 type GenerateDb = Pick<Db, "projectExists" | "getTake" | "claimGeneration" | "setGenerationJob" | "releaseGeneration">;
 
 // May the take's current job be replaced? Only when the service says it failed, or no longer knows it.
-async function lastJobFailed(baseUrl: string, jobId: string, fetchImpl?: FetchImpl): Promise<boolean> {
+async function lastJobFailed(baseUrl: string, jobId: string, token?: string, fetchImpl?: FetchImpl): Promise<boolean> {
   try {
-    return (await getGeneration({ baseUrl, jobId, fetchImpl })).status === "failed";
+    return (await getGeneration({ baseUrl, jobId, token, fetchImpl })).status === "failed";
   } catch (e) {
     if (e instanceof PipelineError && e.status === 404) return true;
     throw e;
@@ -199,11 +232,12 @@ export async function handleGenerate(args: {
   projectId: string;
   request: Request;
   db: GenerateDb;
-  bucket: Pick<R2Bucket, "get">;
+  bucket: Pick<R2Bucket, "get" | "head">;
   env: ShortsPipelineEnv;
   fetchImpl?: FetchImpl;
 }): Promise<Response> {
   const { projectId, request, db, bucket, env, fetchImpl } = args;
+  const token = tokenFrom(env);
   if (request.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
   const baseUrl = pipelineBaseUrl(env);
   if (!baseUrl) return json({ error: NOT_CONFIGURED_MESSAGE }, 503);
@@ -219,7 +253,7 @@ export async function handleGenerate(args: {
     const current = take.generation_job_id;
     let expected: string | null = null;
     if (current && !isGenerationPlaceholder(current)) {
-      if (body?.retry !== true || !(await lastJobFailed(baseUrl, current, fetchImpl))) return json({ jobId: current });
+      if (body?.retry !== true || !(await lastJobFailed(baseUrl, current, token, fetchImpl))) return json({ jobId: current });
       expected = current;
     }
 
@@ -232,21 +266,19 @@ export async function handleGenerate(args: {
     const previous = { jobId: expected, startedAt: expected ? take.generation_started_at : null };
 
     try {
-      const object = await bucket.get(take.source_key);
+      const pull = canPresign(env);
+      // Pull mode only checks the object is there; the service downloads it. Streaming opens its body.
+      const object = pull ? await bucket.head(take.source_key) : await bucket.get(take.source_key);
       if (!object) {
         await db.releaseGeneration(takeId, placeholder, previous);
         return json({ error: "動画がまだ届いていません" }, 409);
       }
       const contentType = object.httpMetadata?.contentType;
-      const jobId = await startGeneration({
-        baseUrl,
-        body: object.body,
-        filename: `take-${take.number}.${extensionFor(contentType)}`,
-        title: `take-${take.number}`,
-        contentType,
-        contentLength: object.size,
-        fetchImpl,
-      });
+      const filename = `take-${take.number}.${extensionFor(contentType)}`;
+      const title = `take-${take.number}`;
+      const jobId = pull
+        ? await startGeneration({ baseUrl, sourceUrl: await presignGet(env as R2Env, take.source_key, SOURCE_LINK_SECONDS), filename, title, token, fetchImpl })
+        : await startGeneration({ baseUrl, body: (object as R2ObjectBody).body, filename, title, contentType, contentLength: object.size, token, fetchImpl });
       await db.setGenerationJob(takeId, placeholder, jobId);
       return json({ jobId });
     } catch (e) {
@@ -274,7 +306,7 @@ export async function handleGetGeneration(args: {
   if (!JOB_ID.test(args.jobId)) return json({ error: "jobId が正しくありません" }, 400);
   if (!(await args.db.generationJobBelongs(args.projectId, args.jobId))) return json({ error: JOB_NOT_FOUND_MESSAGE }, 404);
   try {
-    return json(await getGeneration({ baseUrl, jobId: args.jobId, fetchImpl: args.fetchImpl }));
+    return json(await getGeneration({ baseUrl, jobId: args.jobId, token: tokenFrom(args.env), fetchImpl: args.fetchImpl }));
   } catch (e) {
     if (e instanceof PipelineError) return json({ error: e.message }, e.status);
     throw e;

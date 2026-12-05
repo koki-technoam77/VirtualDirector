@@ -1,5 +1,6 @@
 import { createDb } from "../app/lib/db.server";
 import {
+  CONNECTION_MESSAGE,
   FAILED_MESSAGE,
   getGeneration,
   handleGenerate,
@@ -175,7 +176,7 @@ async function setup() {
   return db;
 }
 const recording = () => ({ body: new Blob(["video"]).stream(), size: 5, httpMetadata: { contentType: "video/quicktime" } });
-const bucket = (obj: (() => unknown) | null = recording) => ({ get: async () => (obj ? obj() : null) }) as any;
+const bucket = (obj: (() => unknown) | null = recording) => ({ get: async () => (obj ? obj() : null), head: async () => (obj ? obj() : null) }) as any;
 const post = (body: unknown, projectId = "p1") => new Request(`http://app/api/projects/${projectId}/generate`, { method: "POST", body: JSON.stringify(body) });
 const get = () => new Request("http://app/x");
 const jobOf = async (db: ReturnType<typeof createDb>, takeId = TAKE) => (await db.getTake(takeId))?.generation_job_id ?? null;
@@ -402,5 +403,174 @@ describe("handleGetGeneration", () => {
       expect(res.status).toBe(400);
     }
     expect(fetchImpl.calls).toHaveLength(0);
+  });
+});
+
+// ---- hosted service: token and pull mode ----
+
+const R2 = { R2_ACCOUNT_ID: "acct123", R2_ACCESS_KEY_ID: "AKIDEXAMPLE", R2_SECRET_ACCESS_KEY: "r2-secret-value" };
+const HOSTED = { SHORTS_PIPELINE_URL: "https://pipe.example", ...R2 };
+const TOKEN = "tok-" + "abcdef123456";
+const header = (call: { init: RequestInit }, name: string) => (call.init.headers as Record<string, string>)[name];
+
+describe("service token", () => {
+  test("both auth headers go on the start call and the status call when a token is set", async () => {
+    const start = fakeFetch(() => Response.json({ id: "v-abc" }));
+    await startGeneration({ baseUrl: BASE, body: new Blob(["x"]), filename: "a.mp4", token: TOKEN, fetchImpl: start });
+    expect(header(start.calls[0], "authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(header(start.calls[0], "x-pipeline-token")).toBe(TOKEN);
+
+    const status = fakeFetch(() => Response.json(job("running")));
+    await getGeneration({ baseUrl: BASE, jobId: "v-abc", token: TOKEN, fetchImpl: status });
+    expect(header(status.calls[0], "authorization")).toBe(`Bearer ${TOKEN}`);
+    expect(header(status.calls[0], "x-pipeline-token")).toBe(TOKEN);
+  });
+
+  test("no auth headers when no token is set", async () => {
+    const start = fakeFetch(() => Response.json({ id: "v-abc" }));
+    await startGeneration({ baseUrl: BASE, body: new Blob(["x"]), filename: "a.mp4", fetchImpl: start });
+    const status = fakeFetch(() => Response.json(job("running")));
+    await getGeneration({ baseUrl: BASE, jobId: "v-abc", fetchImpl: status });
+    for (const call of [start.calls[0], status.calls[0]]) {
+      expect(header(call, "authorization")).toBeUndefined();
+      expect(header(call, "x-pipeline-token")).toBeUndefined();
+    }
+  });
+
+  test("the polling route sends the token from the environment", async () => {
+    const db = await setup();
+    await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: LOCAL, fetchImpl: fakeService() });
+    const fetchImpl = fakeFetch(() => Response.json(job("running")));
+    await handleGetGeneration({ projectId: "p1", jobId: "v-job1", request: get(), db, env: { ...LOCAL, SHORTS_PIPELINE_TOKEN: TOKEN }, fetchImpl });
+    expect(header(fetchImpl.calls[0], "x-pipeline-token")).toBe(TOKEN);
+    expect(header(fetchImpl.calls[0], "authorization")).toBe(`Bearer ${TOKEN}`);
+  });
+
+  test("a token with a trailing newline is trimmed; an all-whitespace token counts as unset", async () => {
+    const db = await setup();
+    const start = fakeService();
+    await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: { ...LOCAL, SHORTS_PIPELINE_TOKEN: `${TOKEN}\n` }, fetchImpl: start });
+    expect(header(start.calls[0], "x-pipeline-token")).toBe(TOKEN);
+    expect(header(start.calls[0], "authorization")).toBe(`Bearer ${TOKEN}`);
+
+    const status = fakeFetch(() => Response.json(job("running")));
+    await handleGetGeneration({ projectId: "p1", jobId: "v-job1", request: get(), db, env: { ...LOCAL, SHORTS_PIPELINE_TOKEN: `${TOKEN}\n` }, fetchImpl: status });
+    expect(header(status.calls[0], "x-pipeline-token")).toBe(TOKEN);
+
+    const blank = fakeFetch(() => Response.json(job("running")));
+    await handleGetGeneration({ projectId: "p1", jobId: "v-job1", request: get(), db, env: { ...LOCAL, SHORTS_PIPELINE_TOKEN: " \n" }, fetchImpl: blank });
+    expect(header(blank.calls[0], "authorization")).toBeUndefined();
+    expect(header(blank.calls[0], "x-pipeline-token")).toBeUndefined();
+  });
+
+  test("the real service's shapes work: v-<12 hex> job ids and origin-relative file paths", async () => {
+    const id = "v-0123456789ab";
+    const fetchImpl = fakeFetch(url =>
+      url.endsWith("/api/shorts")
+        ? Response.json({ id })
+        : Response.json({ ...doneJob([short({ file: `/videos/${id}-s1.mp4`, vtt: `/videos/${id}-s1.vtt` })]), id }),
+    );
+    expect(await startGeneration({ baseUrl: "https://pipe.example", sourceUrl: "https://r2.example/o", filename: "take-1.mp4", title: "take-1", fetchImpl })).toBe(id);
+    const g = await getGeneration({ baseUrl: "https://pipe.example", jobId: id, fetchImpl });
+    expect(g.result?.shorts[0].file).toBe(`https://pipe.example/videos/${id}-s1.mp4`);
+  });
+
+  test("a 401 or 403 gives the fixed connection message; neither the token nor any URL is logged", async () => {
+    expect(CONNECTION_MESSAGE).toBe("動画づくりのサービスにつながりませんでした。設定を確かめています");
+    for (const status of [401, 403]) {
+      logged = [];
+      const fetchImpl = fakeFetch(() => Response.json({ error: `bad token ${TOKEN} for https://x.example/o?X-Amz-` + "Signature=sig999" }, { status }));
+      const error = await startGeneration({ baseUrl: BASE, body: new Blob(["x"]), filename: "a.mp4", token: TOKEN, fetchImpl }).catch(e => e);
+      expect(error).toBeInstanceOf(PipelineError);
+      expect(error.message).toBe(CONNECTION_MESSAGE);
+      const out = logged.join("\n");
+      expect(out).toContain("token was refused");
+      expect(out).not.toContain(TOKEN);
+      expect(out).not.toContain("sig999");
+    }
+    logged = [];
+    const polled = fakeFetch(() => Response.json({}, { status: 401 }));
+    await expect(getGeneration({ baseUrl: BASE, jobId: "v-abc", token: TOKEN, fetchImpl: polled })).rejects.toThrow(CONNECTION_MESSAGE);
+    expect(logged.join("\n")).not.toContain(TOKEN);
+  });
+});
+
+describe("pull mode (hosted)", () => {
+  test("sends JSON with a presigned link on the R2 host for the take's key, and never reads the object body", async () => {
+    const db = await setup();
+    const gets: string[] = [];
+    const b = { get: async (key: string) => (gets.push(key), recording()), head: async () => ({ size: 5, httpMetadata: { contentType: "video/quicktime" } }) } as any;
+    const fetchImpl = fakeService();
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: b, env: { ...HOSTED, SHORTS_PIPELINE_TOKEN: TOKEN }, fetchImpl });
+    expect(await res.json()).toEqual({ jobId: "v-job1" });
+    expect(gets).toEqual([]);
+    const call = fetchImpl.calls[0];
+    expect(call.url).toBe("https://pipe.example/api/shorts");
+    expect(header(call, "content-type")).toBe("application/json");
+    expect(header(call, "content-length")).toBeUndefined();
+    expect(header(call, "x-pipeline-token")).toBe(TOKEN);
+    const sent = JSON.parse(call.init.body as string) as { sourceUrl: string; filename: string; title: string };
+    const url = new URL(sent.sourceUrl);
+    expect(url.host).toBe("acct123.r2.cloudflarestorage.com");
+    expect(url.pathname).toBe(`/video-factory/projects/p1/takes/${TAKE}/source`);
+    expect(url.searchParams.get("X-Amz-Expires")).toBe("3600");
+    expect(sent.filename).toBe("take-1.mov");
+    expect(sent.title).toBe("take-1");
+    expect(Object.keys(sent).sort()).toEqual(["filename", "sourceUrl", "title"]);
+  });
+
+  test("the presigned link is not in the browser answer, the D1 row or the logs, even when the service fails", async () => {
+    const db = await setup();
+    const okRes = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: HOSTED, fetchImpl: fakeService() });
+    expect(JSON.stringify(await okRes.json())).not.toMatch(/Signature|r2\.cloudflarestorage|sourceUrl/i);
+    expect(JSON.stringify(await db.getTake(TAKE))).not.toMatch(/Signature|r2\.cloudflarestorage/i);
+
+    const db2 = await setup();
+    const failing = fakeFetch((_url, init) => {
+      const sent = JSON.parse(init.body as string) as { sourceUrl: string };
+      return Response.json({ error: `cannot download ${sent.sourceUrl}` }, { status: 500 });
+    });
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db: db2, bucket: bucket(), env: HOSTED, fetchImpl: failing });
+    const text = JSON.stringify(await res.json());
+    const out = logged.join("\n");
+    for (const s of [text, out]) expect(s).not.toMatch(/X-Amz|Signature|Credential/i);
+    expect(out).toContain("cannot download https://acct123.r2.cloudflarestorage.com/video-factory/");
+    expect(out).not.toContain("sourceUrl");
+    expect(await jobOf(db2)).toBeNull();
+  });
+
+  test("a 401 on start releases the claim and answers the fixed connection message", async () => {
+    const db = await setup();
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: { ...HOSTED, SHORTS_PIPELINE_TOKEN: TOKEN }, fetchImpl: fakeService({ startStatus: 401 }) });
+    expect(await res.json()).toEqual({ error: CONNECTION_MESSAGE });
+    expect(logged.join("\n")).not.toContain(TOKEN);
+    expect(await jobOf(db)).toBeNull();
+  });
+
+  test("a 413 keeps the too-large message", async () => {
+    const db = await setup();
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: HOSTED, fetchImpl: fakeService({ startStatus: 413 }) });
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: TOO_LARGE_MESSAGE });
+  });
+
+  test("a missing object is caught before the service is called", async () => {
+    const db = await setup();
+    const fetchImpl = fakeService();
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(null), env: HOSTED, fetchImpl });
+    expect(res.status).toBe(409);
+    expect(fetchImpl.calls).toHaveLength(0);
+    expect(await jobOf(db)).toBeNull();
+  });
+
+  test("streams instead when presigning is unavailable: local development, or R2 secrets missing", async () => {
+    for (const env of [{ ...HOSTED, LOCAL_DEV: "1" }, { SHORTS_PIPELINE_URL: "https://pipe.example", R2_ACCOUNT_ID: "acct123" }]) {
+      const db = await setup();
+      const fetchImpl = fakeService();
+      const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env, fetchImpl });
+      expect(await res.json()).toEqual({ jobId: "v-job1" });
+      expect(header(fetchImpl.calls[0], "x-filename")).toBe("take-1.mov");
+      expect(header(fetchImpl.calls[0], "content-type")).toBe("video/quicktime");
+    }
   });
 });
