@@ -84,3 +84,11 @@ There are no `.env` files and no runtime dependencies in the factory (Node 22 bu
   skip-all-permissions. If the process is killed mid-build, the holdout directory stays in the
   temp stash (`/tmp/factory-stash-*`) and must be restored by hand.
 - No real deployment; the review diff is truncated at 60,000 characters.
+
+## Recorded history of the smoke request
+
+`factory/evidence/run-1-failed.ledger.jsonl` is the unedited ledger of the first smoke run. It ended
+with status `failed` after 3 attempts: QA passed every time, but the reviewer rejected the change
+because it was not shown the QA results (criterion "tests and build pass" was unverifiable from the
+diff alone). The runner was then changed to pass QA output to the reviewer, the failed attempt's
+working-tree changes were discarded, and the request was run again; `factory/ledger.jsonl` holds that run.

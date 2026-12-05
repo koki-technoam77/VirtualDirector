@@ -35,7 +35,7 @@ ${spec}
 </spec>`;
 }
 
-export function reviewPrompt({ spec, holdout, diff }) {
+export function reviewPrompt({ spec, holdout, diff, qa }) {
   return `You are an independent code reviewer. Do not modify anything. Judge whether the change satisfies the spec AND the hidden holdout scenarios, using only the material below.
 
 === SPEC ===
@@ -44,7 +44,10 @@ ${spec}
 === HOLDOUT SCENARIOS (hidden from the builder) ===
 ${holdout}
 
-=== GIT DIFF OF THE CHANGE ===
+=== QA RESULTS (run by the factory on this exact diff, already executed) ===
+${qa}
+
+=== GIT DIFF OF THE CHANGE (new and modified app files; config files that did not change are not shown) ===
 ${diff}
 
 Answer with ONE strict JSON object and nothing else (no prose, no code fence):

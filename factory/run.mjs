@@ -91,13 +91,14 @@ async function qaStage(attempt) {
   });
 }
 
-async function reviewStage(attempt) {
+async function reviewStage(attempt, qaSummary) {
   await git(["add", "-A", "--", ".", ":(exclude)factory"]);
   const diff = (await git(["diff", "--cached", "--", ".", ":(exclude)factory"])).stdout.slice(0, MAX_DIFF_CHARS);
   const prompt = reviewPrompt({
     spec: readFileSync(paths.spec, "utf8"),
     holdout: readFileSync(paths.holdout, "utf8"),
     diff,
+    qa: qaSummary,
   });
   return stage("05-review", attempt, `codex/${config.models.review ?? "default"}`, async () => {
     const res = await runCodexReview({ prompt, model: config.models.review, timeoutMs: config.timeoutsMs.review });
@@ -143,13 +144,15 @@ async function main() {
   const attempts = config.maxRetries + 1;
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const build = await buildStage(attempt, feedback);
+    let qa = null;
     let problems = build.ok ? null : `Build agent failed: ${build.summary}`;
     if (!problems) {
-      const qa = await qaStage(attempt);
+      qa = await qaStage(attempt);
       if (!qa.ok) problems = `QA failed:\n${qa.details.filter((s) => s.exit !== 0).map((s) => `npm run ${s.script} (exit ${s.exit}):\n${s.tail}`).join("\n")}`;
     }
     if (!problems) {
-      const review = await reviewStage(attempt);
+      const qaSummary = qa.details.map((s) => `$ npm run ${s.script}  -> exit ${s.exit}\n${s.tail}`).join("\n\n");
+      const review = await reviewStage(attempt, qaSummary);
       if (!review.ok) {
         const v = review.details;
         // Holdout scenario text/evidence is deliberately NOT fed back: only a count.
