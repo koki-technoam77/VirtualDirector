@@ -4,6 +4,7 @@
 
 ハッカソン用のプロジェクトです。このリポジトリに、アイデア・決めたこと・コードをすべて置きます。
 
+- **いま見られるもの（試作）：https://video-factory.alex-weber-k.workers.dev** （ランディングページ。入力欄はまだ動きません。作業中のブランチは `prototype`）
 - 元のメモ：[docs/idea-memo.md](docs/idea-memo.md)
 - 決めたことの記録：[docs/decisions.md](docs/decisions.md)
 - 設計書：[docs/design.md](docs/design.md)
