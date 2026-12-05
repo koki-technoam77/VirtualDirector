@@ -4,6 +4,8 @@ export default [
   index("routes/home.tsx"),
   route("api/projects", "routes/api.projects.ts"),
   route("app/p/:id", "routes/app.p.$id.tsx"),
+  route("api/projects/:id/state", "routes/api.projects.$id.state.ts"),
+  route("api/projects/:id/description", "routes/api.projects.$id.description.ts"),
   route("api/projects/:id/upload-url", "routes/api.projects.$id.upload-url.ts"),
   route("api/projects/:id/takes", "routes/api.projects.$id.takes.ts"),
   route("api/projects/:id/generate", "routes/api.projects.$id.generate.ts"),
