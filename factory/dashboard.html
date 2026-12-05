@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Software factory dashboard</title>
+<style>
+  :root { --bg:#fff; --fg:#1b1f24; --muted:#656d76; --line:#d0d7de; --card:#f6f8fa; --pass:#1a7f37; --fail:#cf222e; --idle:#8c959f; }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg:#0d1117; --fg:#e6edf3; --muted:#8d96a0; --line:#30363d; --card:#161b22; --pass:#3fb950; --fail:#f85149; --idle:#6e7681; }
+  }
+  body { font: 15px/1.5 system-ui, sans-serif; background: var(--bg); color: var(--fg); margin: 0; padding: 2rem; }
+  h1 { margin: 0 0 .25rem; font-size: 1.4rem; }
+  .subtitle { color: var(--muted); margin: 0 0 1.5rem; }
+  .request { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; }
+  .request-header { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; }
+  .request-id { font-weight: 600; font-size: 1.05rem; }
+  .request-status { font-weight: 600; }
+  .request-status.passed { color: var(--pass); } .request-status.failed { color: var(--fail); }
+  .timeline { display: flex; gap: .5rem; margin: 1rem 0; flex-wrap: wrap; }
+  .stage { flex: 1 1 140px; border: 2px solid var(--idle); border-radius: 6px; padding: .5rem .75rem; background: var(--bg); }
+  .stage.passed { border-color: var(--pass); } .stage.failed { border-color: var(--fail); } .stage.started { border-style: dashed; }
+  .stage-name { font-weight: 600; text-transform: capitalize; }
+  .stage-meta { color: var(--muted); font-size: .85rem; }
+  .attempts { width: 100%; border-collapse: collapse; font-size: .85rem; margin-top: .5rem; }
+  .attempts th, .attempts td { text-align: left; padding: .25rem .5rem; border-bottom: 1px solid var(--line); vertical-align: top; }
+  .attempts .passed { color: var(--pass); } .attempts .failed { color: var(--fail); }
+  .holdout h3, .commit { font-size: .95rem; margin: .75rem 0 .25rem; }
+  .holdout li.satisfied { color: var(--pass); } .holdout li.unsatisfied { color: var(--fail); }
+  .holdout .evidence { color: var(--muted); }
+  code { font-family: ui-monospace, monospace; }
+</style>
+</head>
+<body>
+<h1>Software factory dashboard</h1>
+<p class="subtitle" id="subtitle"></p>
+<main id="requests"></main>
+<script id="ledger-data" type="application/json">[{"ts":"2026-12-05T06:11:15.119Z","request":"000-smoke","stage":"01-spec","attempt":1,"agent":"claude/sonnet","status":"started","artifacts":["factory/specs/000-smoke.md","factory/holdout/000-smoke.md"]},{"ts":"2026-12-05T06:11:30.343Z","request":"000-smoke","stage":"01-spec","attempt":1,"agent":"claude/sonnet","status":"passed","duration_ms":15223,"summary":"I wrote `factory/specs/000-smoke.md` with the user story, 7 acceptance criteria and the out-of-scope list, and `factory/holdout/000-smoke.md` with 4 hidden edge-case scenarios. I didn't run any tests ","artifacts":["factory/specs/000-smoke.md","factory/holdout/000-smoke.md"]},{"ts":"2026-12-05T06:11:30.344Z","request":"000-smoke","stage":"03-build","attempt":1,"agent":"claude/sonnet","status":"started","artifacts":[]},{"ts":"2026-12-05T06:11:55.489Z","request":"000-smoke","stage":"03-build","attempt":1,"agent":"claude/sonnet","status":"passed","duration_ms":25145,"summary":"I added a `/health` page that shows `ok` and the build time, and both `npm test` (3 tests pass) and `npm run build` pass. `/health` appears in the build's route list as a static page.","artifacts":[]},{"ts":"2026-12-05T06:11:55.489Z","request":"000-smoke","stage":"04-qa","attempt":1,"agent":"npm","status":"started","artifacts":[]},{"ts":"2026-12-05T06:11:58.788Z","request":"000-smoke","stage":"04-qa","attempt":1,"agent":"npm","status":"passed","duration_ms":3299,"summary":"npm run test exit=0; npm run build exit=0","artifacts":[],"details":[{"script":"test","exit":0,"tail":"\n RUN  v5.1.2 <repo>\n\n\n Test Files  2 passed (2)\n      Tests  3 passed (3)\n   Start at  15:11:55\n   Duration  173ms (import 53%, transform 22%, tests 14%, worker 10%)"},{"script":"build","exit":0,"tail":"\nRoute (app)\n┌ ○ /\n├ ○ /_not-found\n└ ○ /health\n\n\n○  (Static)  prerendered as static content"}]},{"ts":"2026-12-05T06:11:58.876Z","request":"000-smoke","stage":"05-review","attempt":1,"agent":"codex/default","status":"started","artifacts":["factory/specs/000-smoke.md","factory/holdout/000-smoke.md"]},{"ts":"2026-12-05T06:12:15.546Z","request":"000-smoke","stage":"05-review","attempt":1,"agent":"codex/gpt-6.2-astra","status":"passed","duration_ms":16669,"summary":"verdict=pass; holdout 4/4 satisfied; 0 finding(s)","artifacts":["factory/specs/000-smoke.md","factory/holdout/000-smoke.md"],"details":{"verdict":"pass","findings":[],"holdout":[{"scenario":"Stable build time across requests","satisfied":true,"evidence":"The build lists /health as statically prerendered. Each request serves the timestamp embedded during that build."},{"scenario":"Successful health response","satisfied":true,"evidence":"The build generated /health as a normal static page, and app/health/page.tsx:6 renders \u003cp>ok\u003c/p> as a standalone lowercase status."},{"scenario":"Valid timestamp within the build window","satisfied":true,"evidence":"lib/app-info.ts:4 captures new Date().toISOString() when the module loads for prerendering, after the build starts and before the page is served. The passing unit test verifies the exact ISO round trip."},{"scenario":"Home page remains available","satisfied":true,"evidence":"The build still generates / as a static page. The diff leaves app/page.tsx and the appName value unchanged, preserving the existing home page and its displayed name."}]}},{"ts":"2026-12-05T06:12:15.546Z","request":"000-smoke","stage":"06-integrate","attempt":1,"agent":"git","status":"started","artifacts":[]},{"ts":"2026-12-05T06:12:15.664Z","request":"000-smoke","stage":"06-integrate","attempt":1,"agent":"git","status":"passed","duration_ms":118,"summary":"committed 162e7d7; deploy hook no-op","artifacts":[],"commit":"162e7d7"},{"ts":"2026-12-05T06:12:15.664Z","request":"000-smoke","stage":"loop","attempt":0,"agent":"factory","status":"passed","summary":"request 000-smoke integrated after 1 attempt(s)","artifacts":[]}]</script>
+<script>
+(function () {
+  var events = JSON.parse(document.getElementById("ledger-data").textContent);
+  var STAGES = [["01-spec", "spec"], ["03-build", "build"], ["04-qa", "qa"], ["05-review", "review"], ["06-integrate", "integrate"]];
+  var root = document.getElementById("requests");
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function secs(ms) { return ms == null ? "-" : (ms / 1000).toFixed(1) + "s"; }
+
+  var order = [], byRequest = {};
+  events.forEach(function (e) {
+    if (!byRequest[e.request]) { byRequest[e.request] = []; order.push(e.request); }
+    byRequest[e.request].push(e);
+  });
+  document.getElementById("subtitle").textContent =
+    order.length + " request(s), " + events.length + " ledger event(s). Generated from ledger.jsonl.";
+
+  order.forEach(function (id) {
+    var evs = byRequest[id];
+    var loop = evs.filter(function (e) { return e.stage === "loop"; }).pop();
+    var card = el("section", "request");
+    var head = el("div", "request-header");
+    head.appendChild(el("span", "request-id", id));
+    var status = loop ? loop.status : "running";
+    head.appendChild(el("span", "request-status " + status, status));
+    if (loop) head.appendChild(el("span", "stage-meta", loop.summary));
+    card.appendChild(head);
+
+    var timeline = el("div", "timeline");
+    STAGES.forEach(function (s) {
+      var done = evs.filter(function (e) { return e.stage === s[0] && e.status !== "started"; });
+      var last = done[done.length - 1];
+      var box = el("div", "stage " + (last ? last.status : "idle"));
+      box.appendChild(el("div", "stage-name", s[1]));
+      box.appendChild(el("div", "stage-meta", last ? last.status + " - " + done.length + " attempt(s)" : "not run"));
+      var total = done.reduce(function (a, e) { return a + (e.duration_ms || 0); }, 0);
+      if (last) box.appendChild(el("div", "stage-meta", secs(total) + " total"));
+      timeline.appendChild(box);
+    });
+    card.appendChild(timeline);
+
+    var table = el("table", "attempts");
+    var hr = el("tr");
+    ["stage", "attempt", "agent", "status", "duration", "summary"].forEach(function (h) { hr.appendChild(el("th", "", h)); });
+    table.appendChild(hr);
+    evs.filter(function (e) { return e.status !== "started" && e.stage !== "loop"; }).forEach(function (e) {
+      var tr = el("tr");
+      [e.stage, String(e.attempt), e.agent, e.status, secs(e.duration_ms), e.summary || ""].forEach(function (v, i) {
+        tr.appendChild(el("td", i === 3 ? e.status : "", v));
+      });
+      table.appendChild(tr);
+    });
+    card.appendChild(table);
+
+    var reviews = evs.filter(function (e) { return e.stage === "05-review" && e.details && e.status !== "started"; });
+    var rev = reviews[reviews.length - 1];
+    if (rev) {
+      var box = el("div", "holdout");
+      box.appendChild(el("h3", "", "Reviewer holdout results (attempt " + rev.attempt + ", " + rev.agent + ")"));
+      var ul = el("ul");
+      (rev.details.holdout || []).forEach(function (h) {
+        var li = el("li", h.satisfied === true ? "satisfied" : "unsatisfied");
+        li.appendChild(document.createTextNode((h.satisfied === true ? "satisfied: " : "NOT satisfied: ") + h.scenario + " "));
+        li.appendChild(el("span", "evidence", "- " + (h.evidence || "")));
+        ul.appendChild(li);
+      });
+      if (!ul.children.length) ul.appendChild(el("li", "", "No holdout results recorded."));
+      box.appendChild(ul);
+      card.appendChild(box);
+    }
+
+    var integ = evs.filter(function (e) { return e.commit; }).pop();
+    if (integ) {
+      var c = el("p", "commit", "Commit: ");
+      c.appendChild(el("code", "", integ.commit));
+      card.appendChild(c);
+    }
+    root.appendChild(card);
+  });
+  if (!order.length) root.appendChild(el("p", "stage-meta", "Ledger is empty."));
+})();
+</script>
+</body>
+</html>
