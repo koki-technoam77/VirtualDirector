@@ -72,6 +72,19 @@ flowchart LR
 - **締め切りと、デモの見せ方**
 - **役割分担**
 
+## 動かし方（ローカル）
+
+```bash
+pnpm install
+cp .dev.vars.example .dev.vars        # 値を入れる（.dev.vars は git に入れない）
+pnpm exec wrangler d1 migrations apply video-factory --local
+pnpm dev                              # http://localhost:5173/
+pnpm test                             # vitest run
+pnpm typecheck
+```
+
+公開先のURL：未公開
+
 ## リポジトリの構成
 
 ```
@@ -81,6 +94,9 @@ docs/decisions.md    決めたことの記録
 docs/research.md     調べたこと（出典つき）
 docs/design.md       プロトタイプの設計書
 docs/plan.md         実装計画（16のタスクと分担）
+app/                 アプリ本体（React Router、Cloudflare Workers）
+migrations/          D1 のマイグレーション
+tests/               テスト
 ```
 
 ## 進め方のお願い
