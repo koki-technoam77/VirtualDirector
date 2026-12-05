@@ -83,7 +83,39 @@ pnpm test                             # vitest run
 pnpm typecheck
 ```
 
+ローカルでは R2 の署名つきURLが使えないので、`.dev.vars` に次の2行を入れて開発用の中継（`/api/dev/r2/*`）を使います。この中継は `LOCAL_DEV=1` のときだけ動き、それ以外は 404 を返します。
+
+```
+LOCAL_DEV=1
+LOCAL_BASE_URL=http://localhost:5173
+```
+
+（`LOCAL_BASE_URL` は `pnpm dev` が使うポートに合わせます。公開先には入れません。）
+
+試しにプロジェクトの行を入れるには：
+`pnpm exec wrangler d1 execute video-factory --local --command "INSERT INTO projects (id,url,status) VALUES ('p1','https://example.com','proposed')"`
+そのあと http://localhost:5173/app/p/p1 で動画を送れます。
+
 公開先のURL：未公開
+
+## 公開するとき
+
+- バケット `video-factory` に、ブラウザからの `PUT` を許す CORS を設定します（`<公開先のオリジン>` は実際のURLに置き換える）。
+
+```json
+[
+  {
+    "AllowedOrigins": ["<公開先のオリジン>"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedHeaders": ["Content-Type"],
+    "ExposeHeaders": ["ETag"],
+    "MaxAgeSeconds": 3600
+  }
+]
+```
+
+  設定は `wrangler r2 bucket cors set video-factory --file cors.json`、またはダッシュボードの R2 > バケット > 設定 > CORS で行えます。
+- Worker のシークレットに `R2_ACCOUNT_ID` / `R2_ACCESS_KEY_ID` / `R2_SECRET_ACCESS_KEY` を入れます（R2 の API トークンを作る）。`LOCAL_DEV` と `LOCAL_BASE_URL` は入れません。
 
 ## リポジトリの構成
 
