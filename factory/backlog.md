@@ -11,3 +11,4 @@
 - [015-upload-to-shorts-pipeline] Holdout result unclear: Upload storage (The handler passes the decoded filename to createVideoFromStream. The supplied diff omits that helper’s implementation, so its filename validation and write destination cannot be verified.)
 - [013-bgm-and-effects] The hook tests check the card duration but never exercise its fade calculation. A regression test for the previously failing 12-frame hook would catch a return of the playback error.
 - [013-bgm-and-effects] scripts/studio.mjs invokes ffmpeg directly to generate the preview clip. The project rules require ffmpeg calls to go through lib/media.ts.
+- [016-sound] The new 0.25-second cutoff also suppresses the whoosh into a six-frame final kept part. Criterion 5 calls for an effect at that transition. The whoosh could play for the remaining frames.
