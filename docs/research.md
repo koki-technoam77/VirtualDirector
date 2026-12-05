@@ -31,3 +31,22 @@
 
 - Worker が受け取れるリクエスト本体は、無料・Pro プランでは100MBまでです。10分の動画はこれを超えるので、**ブラウザから R2 へ直接アップロードする**形にします。
   - https://developers.cloudflare.com/workers/platform/limits/
+
+## Cloudflare Containers：1台の大きさ
+
+- あらかじめ用意された大きさは6種類で、いちばん小さいものが 1/16 vCPU・256MiB・ディスク2GB、いちばん大きいものが 4 vCPU・12GiB・ディスク20GB です。
+- Workers の有料プラン（月5ドル）に、一定の利用量が含まれます。
+  - https://developers.cloudflare.com/containers/platform/limits/
+  - https://developers.cloudflare.com/containers/pricing/
+
+## Gemini：モデル
+
+- 公式のモデル一覧に `gemini-4-carbon`（いちばん賢い）、`gemini-4-neon`（速い）、`gemini-4-hydrogen`（軽い）があり、いずれも動画を入力にできます。
+  - https://ai.google.dev/gemini-api/docs/models
+
+## YouTube Data API：検索の回数とチャンネルの登録者数
+
+- 動画の検索（`search.list`）は、初期設定で1日100回までです。動画やチャンネルの情報の取得は、それとは別の枠（1日1万単位、1回1単位）です。
+  - https://developers.google.com/youtube/v3/determine_quota_cost
+- チャンネルの登録者数は、上から3桁に丸められた値で返ります。非公開にしているチャンネルもあります。
+  - https://developers.google.com/youtube/v3/docs/channels

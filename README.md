@@ -6,6 +6,7 @@
 
 - 元のメモ：[docs/idea-memo.md](docs/idea-memo.md)
 - 決めたことの記録：[docs/decisions.md](docs/decisions.md)
+- 設計書（下書き・承認待ち）：[docs/design.md](docs/design.md)
 - 調べたこと：[docs/research.md](docs/research.md)
 
 ## 何を作るのか
@@ -67,9 +68,6 @@ flowchart LR
 
 決まり次第、[docs/decisions.md](docs/decisions.md) に移します。
 
-- **動画の切り出しをどこで動かすか**　Cloudflare Workers の中では ffmpeg をそのまま動かせません。使える手段と制約は [docs/research.md](docs/research.md) にまとめています。
-- **競合動画の「視聴者がどこまで見たか」の代わりに何を使うか**　他のチャンネルの視聴維持率は、YouTube のAPIでは取れないことを確認しました（[docs/research.md](docs/research.md)）。代わりの材料を決める必要があります。
-- **競合の動画をどう選ぶか**
 - **締め切りと、デモの見せ方**
 - **役割分担**
 
@@ -80,6 +78,7 @@ README.md            このファイル。プロジェクトの核
 docs/idea-memo.md    最初のアイデアメモ（原文のまま）
 docs/decisions.md    決めたことの記録
 docs/research.md     調べたこと（出典つき）
+docs/design.md       プロトタイプの設計書
 ```
 
 ## 進め方のお願い
