@@ -109,11 +109,20 @@ const html = `<!doctype html>
     var rev = reviews[reviews.length - 1];
     if (rev) {
       var box = el("div", "holdout");
-      box.appendChild(el("h3", "", "Reviewer holdout results (attempt " + rev.attempt + ", " + rev.agent + ")"));
+      var fnd = rev.details.findings || [];
+      var nBlock = fnd.filter(function (f) { return f.severity === "blocking"; }).length;
+      var nAdv = fnd.filter(function (f) { return f.severity !== "blocking"; }).length;
+      box.appendChild(el("h3", "", "Reviewer findings (attempt " + rev.attempt + ", " + rev.agent + "): " + nBlock + " blocking, " + nAdv + " advisory"));
+      var fl = el("ul");
+      fnd.forEach(function (f) {
+        fl.appendChild(el("li", f.severity === "blocking" ? "unsatisfied" : "evidence", f.severity + ": " + f.text));
+      });
+      box.appendChild(fl);
+      box.appendChild(el("h3", "", "Reviewer holdout results"));
       var ul = el("ul");
       (rev.details.holdout || []).forEach(function (h) {
-        var li = el("li", h.satisfied === true ? "satisfied" : "unsatisfied");
-        li.appendChild(document.createTextNode((h.satisfied === true ? "satisfied: " : "NOT satisfied: ") + h.scenario + " "));
+        var li = el("li", h.satisfied === true ? "satisfied" : h.satisfied === false ? "unsatisfied" : "evidence");
+        li.appendChild(document.createTextNode((h.satisfied === true ? "satisfied: " : h.satisfied === false ? "NOT satisfied: " : "unclear: ") + h.scenario + " "));
         li.appendChild(el("span", "evidence", "- " + (h.evidence || "")));
         ul.appendChild(li);
       });

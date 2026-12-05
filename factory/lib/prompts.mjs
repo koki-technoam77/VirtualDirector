@@ -10,10 +10,10 @@ Do exactly two things, using the Write tool:
 1. Write factory/specs/${id}.md with these sections:
    # Spec ${id}
    ## User story  (one "As a ... I want ... so that ...")
-   ## Acceptance criteria  (numbered; each Given / When / Then; testable with vitest or by inspecting the built app)
+   ## Acceptance criteria  (numbered, AT MOST 8; each Given / When / Then; user-visible behaviour only. No criteria about test structure, file layout or implementation details. Keep it proportionate: a simple page needs only a few criteria)
    ## Out of scope  (bullets)
 
-2. Write factory/holdout/${id}.md: 2 to 4 EXTRA hidden acceptance scenarios (Given / When / Then) that probe edge cases or intent the visible criteria could miss. A builder agent will never see this file, so do not reference it from the spec.
+2. Write factory/holdout/${id}.md: 2 to 3 EXTRA hidden scenarios (Given / When / Then). Each must be an edge case a careful engineer would cover for THIS request (not a new feature, not an exotic input format) and must be checkable from the code and tests alone. A builder agent will never see this file, so do not reference it from the spec.
 
 Read the existing app code first so criteria match the real file layout. Do not modify any other file. When done, reply with one short sentence.`;
 }
@@ -51,6 +51,14 @@ ${qa}
 ${diff}
 
 Answer with ONE strict JSON object and nothing else (no prose, no code fence):
-{"verdict":"pass"|"fail","findings":["..."],"holdout":[{"scenario":"<short name>","satisfied":true|false,"evidence":"<file/line or reason>"}]}
-Include one holdout entry per scenario. The \"findings\" array is forwarded to the builder, who must never learn the holdout scenarios: keep holdout details out of \"findings\" (put them only in \"holdout\") and phrase findings as general defects. Use verdict "fail" if any acceptance criterion or holdout scenario is not clearly satisfied by the diff.`;
+{"findings":[{"severity":"blocking"|"advisory","text":"..."}],"holdout":[{"scenario":"<short name>","satisfied":true|false|"unclear","evidence":"<observed behaviour>"}]}
+Do NOT include a verdict; the factory computes it.
+
+Severity rules. Use "blocking" ONLY when:
+- an acceptance criterion in the spec is violated for realistic input that an actual user or editor of this product would produce; or
+- there is a security, privacy or data-loss problem; or
+- the tests or build do not really pass (see QA RESULTS) or the tests do not really assert the behaviour.
+Everything else is "advisory": exotic input formats, nice-to-haves, style, and anything the spec does not state. You must NOT introduce new requirements that are not in the spec.
+
+Holdout: include one entry per scenario. Use satisfied=false only when the code clearly does not handle the scenario; use "unclear" when the diff does not let you tell. The "findings" array and each holdout "evidence" are forwarded to the builder, who must never learn the holdout scenarios. So in "evidence" describe only the observed behaviour of the code in product terms (what happens, what is missing or wrong), and do not quote or paraphrase the scenario. Keep scenario details out of "findings".`;
 }

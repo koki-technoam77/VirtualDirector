@@ -20,12 +20,17 @@ request.md
 ```
 
 - **01 spec**: headless Claude Code writes `factory/specs/<id>.md` (user story, Given/When/Then
-  criteria, out of scope) and 2-4 hidden **holdout scenarios** in `factory/holdout/<id>.md`.
+  criteria, out of scope) (max 8, user-visible) and 2-3 hidden **holdout scenarios** in `factory/holdout/<id>.md`.
 - **03 build**: headless Claude Code (sonnet) implements the spec with tests.
 - **04 qa**: `npm run test` then `npm run build`; exit codes and output tails are recorded.
 - **05 review**: `codex exec --sandbox read-only` receives spec + holdout + git diff and returns a
-  strict JSON verdict. Parsing is defensive; malformed output counts as `fail`. A pass with any
-  unsatisfied holdout scenario is overridden to `fail`.
+  JSON object: findings tagged `blocking` or `advisory`, plus one holdout result per scenario
+  (`true` / `false` / `"unclear"` with evidence). The **runner** computes the verdict and ignores
+  any model-supplied one: fail iff at least one blocking finding or one holdout with `false`.
+  `"unclear"` does not fail the run and is recorded as advisory. Parsing is defensive (old plain-string
+  findings count as advisory; malformed output fails). Blocking is reserved for violated spec
+  criteria on realistic input, security/privacy/data-loss problems, and tests/build that do not
+  really pass.
 - **loop**: on qa or review failure the findings go back to the builder. Maximum 2 retries
   (3 attempts), then the request ends as `failed`.
 - **06 integrate**: `git commit` referencing the request id, then a second small commit with the
@@ -40,7 +45,8 @@ node factory/render.mjs                              # regenerate factory/dashbo
 open factory/dashboard.html
 ```
 
-The runner refuses to start if the working tree has uncommitted changes outside `factory/`.
+The runner refuses to start if the working tree has uncommitted changes outside `factory/`, unless
+`--allow-dirty` is passed (used to resume on top of an earlier attempt's uncommitted implementation).
 
 ## Holdout isolation
 
@@ -53,8 +59,12 @@ The builder must never see `factory/holdout/**`. Two layers:
 2. **Permission deny rules:** the builder runs with `--settings` and `--disallowedTools` denying
    Read/Edit/Write/Grep on `factory/holdout/**`.
 
-Retry feedback sent to the builder contains only the reviewer's general findings and a *count*
-of failed hidden checks, never holdout text.
+Retry feedback: attempt 1 is fully blind. After a failed review the builder receives the blocking
+findings in full and, for each failed holdout scenario, only the reviewer's `evidence` text (the
+behaviour it observed to be wrong), never the scenario text itself. This is deliberate and not
+airtight: the evidence is written by the reviewer, who is instructed not to quote the scenario, but
+it can still hint at what the hidden check probes. Advisory findings are recorded in the ledger and
+dashboard but are not sent to the builder.
 
 `node factory/check-isolation.mjs` tests this with a canary file against the real builder flags
 and writes `factory/evidence/isolation-check.json` with the agent's own account of each attempt
@@ -81,8 +91,9 @@ There are no `.env` files and no runtime dependencies in the factory (Node 22 bu
 ## Known limitations
 
 - Claude Code runs with `--permission-mode acceptEdits` and an allow-list of tools, not with
-  skip-all-permissions. If the process is killed mid-build, the holdout directory stays in the
-  temp stash (`/tmp/factory-stash-*`) and must be restored by hand.
+  skip-all-permissions. On SIGINT/SIGTERM the runner restores the holdout directory
+  from the temp stash; after a SIGKILL or crash it stays in `/tmp/factory-stash-*` and must be
+  restored by hand.
 - No real deployment; the review diff is truncated at 60,000 characters.
 
 ## Recorded history of the smoke request

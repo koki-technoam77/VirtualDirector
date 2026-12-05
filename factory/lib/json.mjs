@@ -34,22 +34,55 @@ function matchingBrace(text, start) {
   return -1;
 }
 
-/** Normalise a reviewer verdict; anything malformed becomes a failure. */
-export function normaliseVerdict(raw, { holdoutExpected }) {
-  if (!raw || (raw.verdict !== "pass" && raw.verdict !== "fail")) {
-    return { verdict: "fail", findings: ["Reviewer output was not a valid verdict JSON."], holdout: [] };
+const asText = (v) => String(typeof v === "string" ? v : (v?.text ?? JSON.stringify(v)));
+
+/** Normalise one finding. Legacy plain strings and unknown severities count as advisory. */
+function normaliseFinding(f) {
+  const severity = f && typeof f === "object" && f.severity === "blocking" ? "blocking" : "advisory";
+  return { severity, text: asText(f) };
+}
+
+/** Normalise one holdout entry: satisfied is strictly true | false | "unclear". */
+function normaliseHoldout(h) {
+  const raw = h?.satisfied;
+  const satisfied = raw === true || raw === "true" ? true : raw === false || raw === "false" ? false : "unclear";
+  return { scenario: String(h?.scenario ?? "?"), satisfied, evidence: String(h?.evidence ?? "") };
+}
+
+/**
+ * Compute the review verdict in the runner. Any model-supplied `verdict` field is ignored.
+ * Fails iff there is at least one blocking finding or one holdout scenario with satisfied === false.
+ * "unclear" holdout results never fail the run; they are recorded as advisory.
+ * Malformed reviewer output (or missing holdout results when expected) fails.
+ */
+export function computeReview(raw, { holdoutExpected }) {
+  if (!raw) {
+    const finding = { severity: "blocking", text: "Reviewer output was not a valid JSON object." };
+    return { verdict: "fail", findings: [finding], blocking: [finding.text], advisory: [], holdout: [], failedHoldout: [] };
   }
-  const findings = Array.isArray(raw.findings) ? raw.findings.map(String) : [];
-  const holdout = Array.isArray(raw.holdout) ? raw.holdout : [];
-  const unsatisfied = holdout.filter((h) => h?.satisfied !== true);
-  let verdict = raw.verdict;
+  const findings = (Array.isArray(raw.findings) ? raw.findings : []).map(normaliseFinding);
+  const holdout = (Array.isArray(raw.holdout) ? raw.holdout : []).map(normaliseHoldout);
   if (holdoutExpected && holdout.length === 0) {
-    verdict = "fail";
-    findings.push("Reviewer returned no holdout results.");
+    findings.push({ severity: "blocking", text: "Reviewer returned no holdout results." });
   }
-  if (unsatisfied.length > 0) {
-    verdict = "fail";
-    findings.push(`${unsatisfied.length} holdout scenario(s) not satisfied.`);
+  for (const h of holdout.filter((x) => x.satisfied === "unclear")) {
+    findings.push({ severity: "advisory", text: `Holdout result unclear: ${h.scenario}${h.evidence ? ` (${h.evidence})` : ""}` });
   }
-  return { verdict, findings, holdout };
+  const blocking = findings.filter((f) => f.severity === "blocking").map((f) => f.text);
+  const advisory = findings.filter((f) => f.severity === "advisory").map((f) => f.text);
+  const failedHoldout = holdout.filter((h) => h.satisfied === false);
+  const verdict = blocking.length > 0 || failedHoldout.length > 0 ? "fail" : "pass";
+  return { verdict, findings, blocking, advisory, holdout, failedHoldout };
+}
+
+/**
+ * Build the retry feedback for the builder. Blocking findings are sent in full. For failed
+ * holdout scenarios ONLY the reviewer's evidence (observed behaviour) is sent, never the scenario text.
+ */
+export function reviewFeedback(review) {
+  const lines = review.blocking.map((t) => `- ${t}`);
+  for (const h of review.failedHoldout) {
+    lines.push(`- Observed behaviour reported by an independent check: ${h.evidence.trim() || "a hidden behavioural check failed (no detail given)"}`);
+  }
+  return `Independent review failed:\n${lines.join("\n")}`;
 }

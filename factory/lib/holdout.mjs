@@ -16,10 +16,25 @@ export async function withHoldoutHidden(fn) {
   const stashed = path.join(stash, "d");
   cpSync(HOLDOUT_DIR, stashed, { recursive: true });
   rmSync(HOLDOUT_DIR, { recursive: true, force: true });
+  let restored = false;
+  const restore = () => {
+    if (restored) return;
+    restored = true;
+    cpSync(stashed, HOLDOUT_DIR, { recursive: true });
+    rmSync(stash, { recursive: true, force: true });
+  };
+  // Restore the directory if the runner is interrupted mid-build.
+  const onSignal = (signal) => {
+    restore();
+    process.exit(signal === "SIGINT" ? 130 : 143);
+  };
+  process.once("SIGINT", onSignal);
+  process.once("SIGTERM", onSignal);
   try {
     return await fn();
   } finally {
-    cpSync(stashed, HOLDOUT_DIR, { recursive: true });
-    rmSync(stash, { recursive: true, force: true });
+    process.off("SIGINT", onSignal);
+    process.off("SIGTERM", onSignal);
+    restore();
   }
 }

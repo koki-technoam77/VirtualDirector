@@ -4,7 +4,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { runClaude, runCodexReview } from "./lib/agents.mjs";
-import { extractJsonObject, normaliseVerdict } from "./lib/json.mjs";
+import { computeReview, extractJsonObject, reviewFeedback } from "./lib/json.mjs";
 import { withHoldoutHidden } from "./lib/holdout.mjs";
 import { FACTORY_DIR, REPO_ROOT, record } from "./lib/ledger.mjs";
 import { run, tail } from "./lib/proc.mjs";
@@ -14,9 +14,11 @@ const config = JSON.parse(readFileSync(path.join(FACTORY_DIR, "config.json"), "u
 const MAX_DIFF_CHARS = 60000;
 const rel = (p) => path.relative(REPO_ROOT, p);
 
-const requestPath = process.argv[2] ? path.resolve(process.argv[2]) : null;
+const ALLOW_DIRTY = process.argv.includes("--allow-dirty");
+const positional = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+const requestPath = positional[0] ? path.resolve(positional[0]) : null;
 if (!requestPath || !existsSync(requestPath)) {
-  console.error("Usage: node factory/run.mjs factory/requests/<NNN-slug>.md");
+  console.error("Usage: node factory/run.mjs factory/requests/<NNN-slug>.md [--allow-dirty]");
   process.exit(2);
 }
 const id = path.basename(requestPath, ".md");
@@ -102,11 +104,12 @@ async function reviewStage(attempt, qaSummary) {
   });
   return stage("05-review", attempt, `codex/${config.models.review ?? "default"}`, async () => {
     const res = await runCodexReview({ prompt, model: config.models.review, timeoutMs: config.timeoutsMs.review });
-    const verdict = normaliseVerdict(extractJsonObject(res.text), { holdoutExpected: true });
+    const verdict = computeReview(extractJsonObject(res.text), { holdoutExpected: true });
     const ok = res.code === 0 && verdict.verdict === "pass";
+    const satisfied = verdict.holdout.filter((h) => h.satisfied === true).length;
     return {
       ok, agent: res.agent, details: verdict,
-      summary: `verdict=${verdict.verdict}; holdout ${verdict.holdout.filter((h) => h.satisfied === true).length}/${verdict.holdout.length} satisfied; ${verdict.findings.length} finding(s)`,
+      summary: `verdict=${verdict.verdict}; blocking ${verdict.blocking.length}, advisory ${verdict.advisory.length}; holdout ${satisfied}/${verdict.holdout.length} satisfied, ${verdict.failedHoldout.length} failed`,
     };
   }, [paths.spec, paths.holdout]);
 }
@@ -133,8 +136,8 @@ function finishLedger(status, summary) {
 /** Returns true when the request was integrated, false/undefined otherwise. */
 async function main() {
   const dirty = (await git(["status", "--porcelain", "--", ".", ":(exclude)factory"])).stdout.trim();
-  if (dirty) {
-    console.error(`Refusing to run: working tree has uncommitted changes outside factory/:\n${dirty}`);
+  if (dirty && !ALLOW_DIRTY) {
+    console.error(`Refusing to run: working tree has uncommitted changes outside factory/ (pass --allow-dirty to build on top of them):\n${dirty}`);
     process.exit(2);
   }
   const spec = await specStage();
@@ -154,10 +157,8 @@ async function main() {
       const qaSummary = qa.details.map((s) => `$ npm run ${s.script}  -> exit ${s.exit}\n${s.tail}`).join("\n\n");
       const review = await reviewStage(attempt, qaSummary);
       if (!review.ok) {
-        const v = review.details;
-        // Holdout scenario text/evidence is deliberately NOT fed back: only a count.
-        const hidden = v.holdout.filter((h) => h.satisfied !== true).length;
-        problems = `Independent review failed:\n- ${v.findings.join("\n- ")}\n${hidden} hidden check(s) failed. Re-read the spec's intent and handle edge cases (empty/invalid input, formatting, accessibility, tests that really assert behaviour).`;
+        // Blocking findings in full; failed holdouts contribute only the reviewer's evidence text.
+        problems = reviewFeedback(review.details);
       }
     }
     if (!problems) {
