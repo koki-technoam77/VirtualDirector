@@ -5,6 +5,8 @@ import type { Page } from "./site";
 import { timed } from "./timing";
 
 const COUNT = 3;
+// 案づくりだけ考える深さを下げる（事実確認の評価役は既定のまま）。根拠: 計測で案づくりが所要時間の大半だった
+const DRAFT_THINKING = "low";
 const PROMPT_CHARS_PER_PAGE = 6000;
 
 const PROPOSALS_SCHEMA = {
@@ -72,6 +74,7 @@ export async function draftProposals(gemini: Gemini, args: ProposeArgs): Promise
       system: "あなたは店舗・医院のショート動画を企画する編集者です。サイトに書かれていることだけを事実として使います。",
       text: prompt(args, note),
       schema: PROPOSALS_SCHEMA,
+      thinkingLevel: DRAFT_THINKING,
     }));
     note = `前回は案が${drafts.length}つでした。必ず${COUNT}つ返してください。`;
   }

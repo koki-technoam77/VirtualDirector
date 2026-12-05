@@ -36,3 +36,11 @@ test("動画の区間指定と文字起こしだけの指定を送る", async ()
     processing: { type: "static", start_offset: "10s", end_offset: "20s", content_layers: ["transcript"] } });
   expect(text.type).toBe("text");
 });
+test("考える深さ（thinkingLevel）を渡したときだけ generation_config.thinking_level を送る", async () => {
+  const { f, calls } = fakeFetch(['{"a":1}', '{"a":1}']);
+  const g = createGemini("k", f);
+  await g.json({ model: "m", text: "t", schema, thinkingLevel: "low" });
+  await g.json({ model: "m", text: "t", schema });
+  expect(calls[0].body.generation_config).toEqual({ thinking_level: "low" });
+  expect(calls[1].body.generation_config).toBeUndefined();
+});

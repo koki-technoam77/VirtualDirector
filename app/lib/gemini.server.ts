@@ -5,7 +5,8 @@ export const MODELS = { judge: "gemini-4-carbon", editor: "gemini-4-neon" } as c
 export type VideoInput = { uri: string; mimeType?: string; startSec?: number; endSec?: number; transcriptOnly?: boolean };
 
 export interface Gemini {
-  json<T>(args: { model: string; system?: string; text: string; videos?: VideoInput[]; schema: object }): Promise<T>;
+  // thinkingLevel: docs（ai.google.dev/gemini-api/docs/thinking）の generation_config.thinking_level。省くとモデルの既定
+  json<T>(args: { model: string; system?: string; text: string; videos?: VideoInput[]; schema: object; thinkingLevel?: "low" | "medium" | "high" }): Promise<T>;
   uploadFile(args: { body: ReadableStream; sizeBytes: number; mimeType: string; name: string }):
     Promise<{ uri: string; mimeType: string; expiresAt: string }>;
 }
@@ -47,6 +48,7 @@ export function createGemini(apiKey: string, fetchImpl: Fetch = (...a) => fetch(
       response_format: { type: "text", mime_type: "application/json", schema: args.schema },
     };
     if (args.system) payload.system_instruction = args.system;
+    if (args.thinkingLevel) payload.generation_config = { thinking_level: args.thinkingLevel };
     const out = await call("/v1beta/interactions", { method: "POST", headers: interactionHeaders, body: JSON.stringify(payload) });
     return outputText(out);
   }
