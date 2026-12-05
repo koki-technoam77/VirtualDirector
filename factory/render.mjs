@@ -1,10 +1,15 @@
 #!/usr/bin/env node
 // Render factory/dashboard.html from factory/ledger.jsonl (data embedded, opens from file://).
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { FACTORY_DIR, readLedger } from "./lib/ledger.mjs";
 
 const events = readLedger();
+// Advisory findings that survived a passing review (one "- " line each in factory/backlog.md).
+const backlogPath = path.join(FACTORY_DIR, "backlog.md");
+const backlogCount = existsSync(backlogPath)
+  ? readFileSync(backlogPath, "utf8").split("\n").filter((l) => l.startsWith("- ")).length
+  : 0;
 // Escape "<" so embedded JSON can never close the script tag.
 const data = JSON.stringify(events).replace(/</g, "\\u003c");
 
@@ -48,6 +53,7 @@ const html = `<!doctype html>
 <script id="ledger-data" type="application/json">${data}</script>
 <script>
 (function () {
+  var BACKLOG_COUNT = ${backlogCount};
   var events = JSON.parse(document.getElementById("ledger-data").textContent);
   var STAGES = [["01-spec", "spec"], ["03-build", "build"], ["04-qa", "qa"], ["05-review", "review"], ["06-integrate", "integrate"]];
   var root = document.getElementById("requests");
@@ -66,7 +72,7 @@ const html = `<!doctype html>
     byRequest[e.request].push(e);
   });
   document.getElementById("subtitle").textContent =
-    order.length + " request(s), " + events.length + " ledger event(s). Generated from ledger.jsonl.";
+    order.length + " request(s), " + events.length + " ledger event(s), " + BACKLOG_COUNT + " advisory item(s) in backlog.md. Generated from ledger.jsonl.";
 
   order.forEach(function (id) {
     var evs = byRequest[id];

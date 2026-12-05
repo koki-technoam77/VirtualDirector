@@ -1,3 +1,5 @@
+const RULINGS_NOTE = `CLAUDE.md in the repository root is authoritative. Its "Design rulings" and "Rules that code must enforce" sections are binding.`;
+
 export function specPrompt({ id, request }) {
   return `You are the spec writer of a software factory. A non-engineer wrote this feature request for a small Next.js (App Router, TypeScript) app in the current directory:
 
@@ -15,7 +17,7 @@ Do exactly two things, using the Write tool:
 
 2. Write factory/holdout/${id}.md: 2 to 3 EXTRA hidden scenarios (Given / When / Then). Each must be an edge case a careful engineer would cover for THIS request (not a new feature, not an exotic input format) and must be checkable from the code and tests alone. A builder agent will never see this file, so do not reference it from the spec.
 
-Read the existing app code first so criteria match the real file layout. Do not modify any other file. When done, reply with one short sentence.`;
+Read CLAUDE.md and the existing app code first so criteria match the real file layout. ${RULINGS_NOTE} Neither the spec nor the holdout scenarios may contradict a ruling there (for example, do not write a scenario that requires behaviour a ruling forbids). Do not modify any other file. When done, reply with one short sentence.`;
 }
 
 export function buildPrompt({ id, spec, feedback }) {
@@ -35,8 +37,26 @@ ${spec}
 </spec>`;
 }
 
-export function reviewPrompt({ spec, holdout, diff, qa }) {
+/** Re-review block: only present from attempt 2 on. Limits what may newly block. */
+function rereviewSection(previous) {
+  if (!previous) return "";
+  return `
+=== PREVIOUS ATTEMPT: BLOCKING FINDINGS AND FAILED-CHECK EVIDENCE ===
+${previous}
+
+RE-REVIEW RULES (this is a re-review of a fix):
+1. First verify, one by one, whether each item above is now fixed. Report any that is still unfixed as "blocking".
+2. Then report a NEW blocking finding ONLY if it is (a) a regression introduced by the fix, (b) a security, privacy or data-loss problem, or (c) a direct violation of an acceptance criterion on the main user path.
+3. Any other newly noticed issue MUST be "advisory". Do not keep moving the goalposts between attempts.
+`;
+}
+
+export function reviewPrompt({ spec, holdout, diff, qa, rulings, previous }) {
   return `You are an independent code reviewer. Do not modify anything. Judge whether the change satisfies the spec AND the hidden holdout scenarios, using only the material below.
+
+=== PROJECT RULES (CLAUDE.md, authoritative) ===
+${RULINGS_NOTE} Behaviour that follows a ruling there can NEVER be a blocking finding, even if you would design it differently. If the spec or a holdout scenario conflicts with a ruling, the ruling wins.
+${rulings}
 
 === SPEC ===
 ${spec}
@@ -49,7 +69,7 @@ ${qa}
 
 === GIT DIFF OF THE CHANGE (new and modified app files; config files that did not change are not shown) ===
 ${diff}
-
+${rereviewSection(previous)}
 Answer with ONE strict JSON object and nothing else (no prose, no code fence):
 {"findings":[{"severity":"blocking"|"advisory","text":"..."}],"holdout":[{"scenario":"<short name>","satisfied":true|false|"unclear","evidence":"<observed behaviour>"}]}
 Do NOT include a verdict; the factory computes it.

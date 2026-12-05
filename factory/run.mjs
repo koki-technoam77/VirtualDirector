@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Software factory runner: request -> spec -> build -> qa -> review -> integrate.
 // Usage: node factory/run.mjs factory/requests/<NNN-slug>.md
-import { existsSync, readFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { runClaude, runCodexReview } from "./lib/agents.mjs";
 import { computeReview, extractJsonObject, reviewFeedback } from "./lib/json.mjs";
@@ -12,6 +12,7 @@ import { buildPrompt, reviewPrompt, specPrompt } from "./lib/prompts.mjs";
 
 const config = JSON.parse(readFileSync(path.join(FACTORY_DIR, "config.json"), "utf8"));
 const MAX_DIFF_CHARS = 60000;
+const BACKLOG_PATH = path.join(FACTORY_DIR, "backlog.md");
 const rel = (p) => path.relative(REPO_ROOT, p);
 
 const ALLOW_DIRTY = process.argv.includes("--allow-dirty");
@@ -93,7 +94,7 @@ async function qaStage(attempt) {
   });
 }
 
-async function reviewStage(attempt, qaSummary) {
+async function reviewStage(attempt, qaSummary, previousFeedback) {
   await git(["add", "-A", "--", ".", ":(exclude)factory"]);
   const diff = (await git(["diff", "--cached", "--", ".", ":(exclude)factory"])).stdout.slice(0, MAX_DIFF_CHARS);
   const prompt = reviewPrompt({
@@ -101,6 +102,9 @@ async function reviewStage(attempt, qaSummary) {
     holdout: readFileSync(paths.holdout, "utf8"),
     diff,
     qa: qaSummary,
+    rulings: readFileSync(path.join(REPO_ROOT, "CLAUDE.md"), "utf8"),
+    // Attempt 1 is a fresh review; later attempts verify the previous findings first.
+    previous: attempt >= 2 ? previousFeedback : null,
   });
   return stage("05-review", attempt, `codex/${config.models.review ?? "default"}`, async () => {
     const res = await runCodexReview({ prompt, model: config.models.review, timeoutMs: config.timeoutsMs.review });
@@ -129,6 +133,14 @@ async function integrateStage(attempt) {
   });
 }
 
+/** Advisory findings from the passing review are appended to factory/backlog.md (never dropped). */
+function writeBacklog(advisory) {
+  if (advisory.length === 0) return;
+  const lines = advisory.map((t) => `- [${id}] ${t.replace(/\s+/g, " ").trim()}`);
+  appendFileSync(BACKLOG_PATH, lines.join("\n") + "\n");
+  console.log(`backlog: ${advisory.length} advisory finding(s) appended to factory/backlog.md`);
+}
+
 function finishLedger(status, summary) {
   record({ request: id, stage: "loop", attempt: 0, agent: "factory", status, summary, artifacts: [] });
 }
@@ -148,6 +160,7 @@ async function main() {
   for (let attempt = 1; attempt <= attempts; attempt++) {
     const build = await buildStage(attempt, feedback);
     let qa = null;
+    let advisory = [];
     let problems = build.ok ? null : `Build agent failed: ${build.summary}`;
     if (!problems) {
       qa = await qaStage(attempt);
@@ -155,7 +168,8 @@ async function main() {
     }
     if (!problems) {
       const qaSummary = qa.details.map((s) => `$ npm run ${s.script}  -> exit ${s.exit}\n${s.tail}`).join("\n\n");
-      const review = await reviewStage(attempt, qaSummary);
+      const review = await reviewStage(attempt, qaSummary, feedback);
+      advisory = review.details?.advisory ?? [];
       if (!review.ok) {
         // Blocking findings in full; failed holdouts contribute only the reviewer's evidence text.
         problems = reviewFeedback(review.details);
@@ -164,6 +178,7 @@ async function main() {
     if (!problems) {
       const integ = await integrateStage(attempt);
       if (!integ.ok) return finishLedger("failed", "integrate failed");
+      writeBacklog(advisory);
       finishLedger("passed", `request ${id} integrated after ${attempt} attempt(s)`);
       return true;
     }
@@ -180,6 +195,7 @@ console.log(firstLine(render.stdout) || "dashboard render failed");
 if (passed) {
   // Commit the evidence (ledger + dashboard) separately so the feature commit sha in the ledger stays valid.
   await git(["add", "factory/ledger.jsonl", "factory/dashboard.html"]);
+  if (existsSync(BACKLOG_PATH)) await git(["add", "factory/backlog.md"]);
   await git(["commit", "-m", `chore(factory): record evidence for ${id}`]);
 }
 process.exit(passed ? 0 : 1);

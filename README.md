@@ -31,6 +31,17 @@ request.md
   findings count as advisory; malformed output fails). Blocking is reserved for violated spec
   criteria on realistic input, security/privacy/data-loss problems, and tests/build that do not
   really pass.
+  **Re-review convergence rule:** from attempt 2 on, the reviewer also receives the previous
+  attempt's blocking findings and failed-holdout evidence. It must first verify each is fixed, and
+  may report a NEW blocking finding only if it is (a) a regression introduced by the fix, (b) a
+  security/privacy/data-loss problem, or (c) a direct violation of an acceptance criterion on the
+  main user path; every other newly noticed issue is `advisory`. This deliberately trades
+  strictness for convergence: request 002 failed three attempts because each re-review found new
+  issues (a moving target). Advisory findings of a passing run are appended to `factory/backlog.md`
+  (request id + text, shown as a count on the dashboard) so they stay visible instead of being
+  dropped. **`CLAUDE.md` is binding:** both the spec writer and the reviewer are told that its
+  "Design rulings" are authoritative; behaviour that follows a ruling cannot be a blocking
+  finding, and specs/holdouts must not contradict one. QA (stage 04) and holdouts are unchanged.
 - **loop**: on qa or review failure the findings go back to the builder. Maximum 2 retries
   (3 attempts), then the request ends as `failed`.
 - **06 integrate**: `git commit` referencing the request id, then a second small commit with the
