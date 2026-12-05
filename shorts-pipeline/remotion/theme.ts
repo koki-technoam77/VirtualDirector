@@ -11,6 +11,8 @@ export const theme = {
   sideMargin: 96,
   bottomMargin: 280, // above the buttons phone apps draw over the bottom of a video
   telopFontSize: 72,
+  telopWordBreak: "auto-phrase", // never break inside a Japanese phrase such as から
+  telopTextWrap: "balance", // even lines
   lineHeight: 1.3,
   telopPopFrames: 8, // spring length of the page pop-in
   telopPopFrom: 0.85, // starting scale of the pop

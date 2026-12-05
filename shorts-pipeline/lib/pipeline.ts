@@ -6,6 +6,7 @@ import { probeDuration } from "@/lib/media";
 import type { ChatFn } from "@/lib/cutplan";
 import {
   MAX_SHORT_SECONDS,
+  MIN_SHORT_SECONDS,
   proposeShorts,
   readShortSeconds,
   readShortPlan,
@@ -46,13 +47,14 @@ export type PipelineOutcome =
 
 // Every slow or external step is injectable so tests never touch the network, ffmpeg or Remotion.
 export type PipelineDeps = {
-  transcribe: (id: string, root: string) => Promise<{ ok: boolean; error?: string }>;
+  transcribe: (id: string, root: string, terms?: string[]) => Promise<{ ok: boolean; error?: string }>;
   chat: ChatFn;
   render: (id: string, shortId: string, root: string) => Promise<Result>;
   probe: (sourcePath: string) => Promise<number>;
   dispatch: DispatchFn; // starts the Cloud Run job for one video (only when PIPELINE_JOB is set)
 };
 export type PipelineOptions = PlanOptions & {
+  terms?: string[]; // important words added to the speech-to-text vocabulary hint
   music?: boolean; // false: render every short without music
   effects?: boolean; // false: render every short without pop, whoosh and ding
   // Switches for single shorts by short id; they win over the global switches above.
@@ -91,7 +93,7 @@ const jobFile = (id: string, root: string) => path.join(videoDir(id, root), "job
 const resultFile = (id: string, root: string) => path.join(videoDir(id, root), "result.json");
 // The switches a Cloud Run job needs, saved next to the recording when the job is started.
 const optionsFile = (id: string, root: string) => path.join(videoDir(id, root), "options.json");
-type SavedOptions = Pick<PipelineOptions, "max" | "target" | "music" | "effects" | "perShort">;
+type SavedOptions = Pick<PipelineOptions, "max" | "target" | "music" | "effects" | "perShort" | "terms">;
 
 function readJson<T>(file: string): T | null {
   try {
@@ -131,6 +133,8 @@ function collectResult(id: string, sourceSeconds: number, root: string): Pipelin
     // The length is the finished timeline's (after silence trimming); never a planned estimate.
     const seconds = readShortSeconds(id, s.id, root);
     if (seconds === null) return { error: `Short ${s.id} has no recorded length.` };
+    // Silence trimming can shorten a short below the minimum: it is not delivered then.
+    if (seconds < MIN_SHORT_SECONDS) continue;
     shorts.push({
       id: s.id,
       hook: s.hook,
@@ -142,6 +146,7 @@ function collectResult(id: string, sourceSeconds: number, root: string): Pipelin
       cautions: s.keep.flatMap((k) => (k.caution ? [k.caution] : [])),
     });
   }
+  if (shorts.length === 0) return { error: `No short reached ${MIN_SHORT_SECONDS} seconds.` };
   return { id, sourceSeconds, shorts };
 }
 
@@ -163,7 +168,7 @@ export async function runPipeline(id: string, options: PipelineOptions = {}): Pr
   try {
     fs.rmSync(resultFile(id, root), { force: true });
     enter(STEP_TRANSCRIBE);
-    const heard = await deps.transcribe(id, root);
+    const heard = await deps.transcribe(id, root, options.terms ?? []);
     if (!heard.ok) return fail(heard.error ?? "Transcription failed.");
     if (!readSegments(id, root)?.length) return fail(NO_SPEECH_MESSAGE);
     const source = findSource(id, root);
@@ -219,8 +224,8 @@ export async function startShortsJob(
   }
   // On Cloud Run every recording gets its own job execution, so a render never depends on
   // this web instance staying alive. The job reads options.json and writes job.json itself.
-  const { max, target, music, effects, perShort } = options;
-  const saveable: SavedOptions = { max, target, music, effects, perShort };
+  const { max, target, music, effects, perShort, terms } = options;
+  const saveable: SavedOptions = { max, target, music, effects, perShort, terms };
   fs.writeFileSync(optionsFile(saved.id, root), JSON.stringify(saveable, null, 2));
   try {
     await (options.deps?.dispatch ?? defaultDeps.dispatch)(job, [saved.id]);

@@ -58,12 +58,12 @@ describe("pipeline on Cloud Run", () => {
     vi.stubEnv("PIPELINE_JOB", JOB);
     const dispatch = vi.fn(async () => undefined);
     const transcribe = vi.fn(async () => ({ ok: true }));
-    const saved = await startShortsJob(recording(), { root, music: false, max: 2, deps: { dispatch, transcribe } });
+    const saved = await startShortsJob(recording(), { root, music: false, max: 2, terms: ["肩こり"], deps: { dispatch, transcribe } });
     if (!saved.ok) throw new Error(saved.error);
     expect(dispatch).toHaveBeenCalledWith(JOB, [saved.id]);
     expect(readJob(saved.id, root)?.status).toBe("queued");
     const options = JSON.parse(fs.readFileSync(path.join(root, "content", "videos", saved.id, "options.json"), "utf8"));
-    expect(options).toMatchObject({ music: false, max: 2 });
+    expect(options).toMatchObject({ music: false, max: 2, terms: ["肩こり"] });
     await new Promise((r) => setTimeout(r, 20));
     expect(transcribe).not.toHaveBeenCalled();
   });

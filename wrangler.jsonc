@@ -24,7 +24,21 @@
 	],
 	"workflows": [
 		{ "name": "video-factory-research", "binding": "RESEARCH_WORKFLOW", "class_name": "ResearchWorkflow" }
-	]
+	],
+	// ffmpeg renderer. The Durable Object picks image and size in code (ctx.container.start).
+	"containers": [
+		{
+			"class_name": "RenderContainer",
+			"scheduling_policy": "durable_object",
+			"images": { "base": { "dockerfile": "./container/Dockerfile", "build_context": "." } }
+		}
+	],
+	"durable_objects": {
+		"bindings": [{ "name": "RENDER_CONTAINER", "class_name": "RenderContainer" }]
+	},
+	"exports": {
+		"RenderContainer": { "type": "durable-object", "storage": "sqlite" }
+	}
 	/**
 	 * Smart Placement
 	 * https://developers.cloudflare.com/workers/configuration/smart-placement/#smart-placement
