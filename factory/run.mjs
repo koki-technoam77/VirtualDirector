@@ -1,0 +1,181 @@
+#!/usr/bin/env node
+// Software factory runner: request -> spec -> build -> qa -> review -> integrate.
+// Usage: node factory/run.mjs factory/requests/<NNN-slug>.md
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
+import { runClaude, runCodexReview } from "./lib/agents.mjs";
+import { extractJsonObject, normaliseVerdict } from "./lib/json.mjs";
+import { withHoldoutHidden } from "./lib/holdout.mjs";
+import { FACTORY_DIR, REPO_ROOT, record } from "./lib/ledger.mjs";
+import { run, tail } from "./lib/proc.mjs";
+import { buildPrompt, reviewPrompt, specPrompt } from "./lib/prompts.mjs";
+
+const config = JSON.parse(readFileSync(path.join(FACTORY_DIR, "config.json"), "utf8"));
+const MAX_DIFF_CHARS = 60000;
+const rel = (p) => path.relative(REPO_ROOT, p);
+
+const requestPath = process.argv[2] ? path.resolve(process.argv[2]) : null;
+if (!requestPath || !existsSync(requestPath)) {
+  console.error("Usage: node factory/run.mjs factory/requests/<NNN-slug>.md");
+  process.exit(2);
+}
+const id = path.basename(requestPath, ".md");
+const paths = {
+  request: requestPath,
+  spec: path.join(FACTORY_DIR, "specs", `${id}.md`),
+  holdout: path.join(FACTORY_DIR, "holdout", `${id}.md`),
+};
+
+/** Wrap a stage: ledger started/passed/failed with timing. fn returns {ok, summary, ...}. */
+async function stage(name, attempt, agent, fn, artifacts = []) {
+  record({ request: id, stage: name, attempt, agent, status: "started", artifacts: artifacts.map(rel) });
+  const t0 = Date.now();
+  const out = await fn();
+  record({
+    request: id, stage: name, attempt,
+    agent: out.agent ?? agent,
+    status: out.ok ? "passed" : "failed",
+    duration_ms: Date.now() - t0,
+    summary: out.summary,
+    artifacts: artifacts.map(rel),
+    ...(out.details ? { details: out.details } : {}),
+    ...(out.commit ? { commit: out.commit } : {}),
+  });
+  return out;
+}
+
+const git = (args) => run("git", args, { cwd: REPO_ROOT, timeoutMs: 60000 });
+const firstLine = (s) => (s.split("\n").find((l) => l.trim()) ?? "").slice(0, 200);
+
+async function specStage() {
+  const request = readFileSync(paths.request, "utf8");
+  return stage("01-spec", 1, `claude/${config.models.spec}`, async () => {
+    const res = await runClaude({
+      toolset: "spec", model: config.models.spec,
+      prompt: specPrompt({ id, request }), timeoutMs: config.timeoutsMs.spec,
+    });
+    const ok = res.code === 0 && existsSync(paths.spec) && existsSync(paths.holdout);
+    return { ok, agent: res.agent, summary: ok ? firstLine(res.text) : `spec/holdout missing or exit ${res.code}: ${tail(res.stderr || res.text, 3)}` };
+  }, [paths.spec, paths.holdout]);
+}
+
+async function buildStage(attempt, feedback) {
+  const spec = readFileSync(paths.spec, "utf8");
+  return stage("03-build", attempt, `claude/${config.models.build}`, () =>
+    // Holdout is physically absent from disk while the builder runs.
+    withHoldoutHidden(async () => {
+      const res = await runClaude({
+        toolset: "build", model: config.models.build,
+        prompt: buildPrompt({ id, spec, feedback }), timeoutMs: config.timeoutsMs.build,
+      });
+      const ok = res.code === 0 && !res.timedOut;
+      return { ok, agent: res.agent, summary: ok ? firstLine(res.text) : `exit ${res.code}${res.timedOut ? " (timeout)" : ""}: ${tail(res.stderr || res.text, 3)}` };
+    }),
+  );
+}
+
+async function qaStage(attempt) {
+  return stage("04-qa", attempt, "npm", async () => {
+    const steps = [];
+    for (const script of ["test", "build"]) {
+      const res = await run("npm", ["run", script], { cwd: REPO_ROOT, timeoutMs: config.timeoutsMs.qa });
+      steps.push({ script, exit: res.code, tail: tail(res.stdout + res.stderr, 8) });
+      if (res.code !== 0) break;
+    }
+    const failed = steps.find((s) => s.exit !== 0);
+    return {
+      ok: !failed,
+      summary: steps.map((s) => `npm run ${s.script} exit=${s.exit}`).join("; "),
+      details: steps,
+    };
+  });
+}
+
+async function reviewStage(attempt) {
+  await git(["add", "-A", "--", ".", ":(exclude)factory"]);
+  const diff = (await git(["diff", "--cached", "--", ".", ":(exclude)factory"])).stdout.slice(0, MAX_DIFF_CHARS);
+  const prompt = reviewPrompt({
+    spec: readFileSync(paths.spec, "utf8"),
+    holdout: readFileSync(paths.holdout, "utf8"),
+    diff,
+  });
+  return stage("05-review", attempt, `codex/${config.models.review ?? "default"}`, async () => {
+    const res = await runCodexReview({ prompt, model: config.models.review, timeoutMs: config.timeoutsMs.review });
+    const verdict = normaliseVerdict(extractJsonObject(res.text), { holdoutExpected: true });
+    const ok = res.code === 0 && verdict.verdict === "pass";
+    return {
+      ok, agent: res.agent, details: verdict,
+      summary: `verdict=${verdict.verdict}; holdout ${verdict.holdout.filter((h) => h.satisfied === true).length}/${verdict.holdout.length} satisfied; ${verdict.findings.length} finding(s)`,
+    };
+  }, [paths.spec, paths.holdout]);
+}
+
+async function integrateStage(attempt) {
+  return stage("06-integrate", attempt, "git", async () => {
+    await git(["add", "-A"]);
+    const msg = `feat(${id}): implement request via software factory\n\nRequest: factory/requests/${id}.md\nEvidence: factory/ledger.jsonl`;
+    const commit = await git(["commit", "-m", msg]);
+    if (commit.code !== 0) return { ok: false, summary: `git commit failed: ${tail(commit.stderr || commit.stdout, 3)}` };
+    const sha = (await git(["rev-parse", "--short", "HEAD"])).stdout.trim();
+    const deploy = config.hooks.deploy ? await run("sh", ["-c", config.hooks.deploy], { cwd: REPO_ROOT, timeoutMs: 120000 }) : null;
+    return {
+      ok: !deploy || deploy.code === 0, commit: sha,
+      summary: `committed ${sha}; deploy hook ${config.hooks.deploy ? `exit ${deploy.code}` : "no-op"}`,
+    };
+  });
+}
+
+function finishLedger(status, summary) {
+  record({ request: id, stage: "loop", attempt: 0, agent: "factory", status, summary, artifacts: [] });
+}
+
+/** Returns true when the request was integrated, false/undefined otherwise. */
+async function main() {
+  const dirty = (await git(["status", "--porcelain", "--", ".", ":(exclude)factory"])).stdout.trim();
+  if (dirty) {
+    console.error(`Refusing to run: working tree has uncommitted changes outside factory/:\n${dirty}`);
+    process.exit(2);
+  }
+  const spec = await specStage();
+  if (!spec.ok) return finishLedger("failed", "spec stage failed");
+
+  let feedback = null;
+  const attempts = config.maxRetries + 1;
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    const build = await buildStage(attempt, feedback);
+    let problems = build.ok ? null : `Build agent failed: ${build.summary}`;
+    if (!problems) {
+      const qa = await qaStage(attempt);
+      if (!qa.ok) problems = `QA failed:\n${qa.details.filter((s) => s.exit !== 0).map((s) => `npm run ${s.script} (exit ${s.exit}):\n${s.tail}`).join("\n")}`;
+    }
+    if (!problems) {
+      const review = await reviewStage(attempt);
+      if (!review.ok) {
+        const v = review.details;
+        // Holdout scenario text/evidence is deliberately NOT fed back: only a count.
+        const hidden = v.holdout.filter((h) => h.satisfied !== true).length;
+        problems = `Independent review failed:\n- ${v.findings.join("\n- ")}\n${hidden} hidden check(s) failed. Re-read the spec's intent and handle edge cases (empty/invalid input, formatting, accessibility, tests that really assert behaviour).`;
+      }
+    }
+    if (!problems) {
+      const integ = await integrateStage(attempt);
+      if (!integ.ok) return finishLedger("failed", "integrate failed");
+      finishLedger("passed", `request ${id} integrated after ${attempt} attempt(s)`);
+      return true;
+    }
+    feedback = problems;
+    console.log(`attempt ${attempt} failed; ${attempt < attempts ? "retrying" : "giving up"}`);
+  }
+  finishLedger("failed", `request ${id} failed after ${attempts} attempts`);
+  return false;
+}
+
+const passed = await main();
+const render = await run("node", [path.join(FACTORY_DIR, "render.mjs")], { cwd: REPO_ROOT, timeoutMs: 30000 });
+console.log(firstLine(render.stdout) || "dashboard render failed");
+if (passed) {
+  // Commit the evidence (ledger + dashboard) separately so the feature commit sha in the ledger stays valid.
+  await git(["add", "factory/ledger.jsonl", "factory/dashboard.html"]);
+  await git(["commit", "-m", `chore(factory): record evidence for ${id}`]);
+}
+process.exit(passed ? 0 : 1);

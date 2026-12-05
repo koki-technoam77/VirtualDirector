@@ -1,0 +1,86 @@
+# c0mpiled15
+
+A small Next.js seed app plus a **software factory**: a plain Node script that drives
+coding agents through SDLC stages and writes a machine-generated evidence trail.
+The factory builds the product features; humans only write plain-language requests.
+
+## Stages
+
+```
+request.md
+   |
+   v
+01 spec ----> 03 build ----> 04 qa ----> 05 review ----> 06 integrate
+(claude)      (claude        (npm test    (codex,         (git commit,
+ spec +        sonnet,        npm run      read-only,      deploy hook =
+ holdout       holdout        build)       different       no-op)
+ scenarios     hidden)                     model)
+                 ^                |            |
+                 +---- findings --+------------+   (max 2 retries, then `failed`)
+```
+
+- **01 spec**: headless Claude Code writes `factory/specs/<id>.md` (user story, Given/When/Then
+  criteria, out of scope) and 2-4 hidden **holdout scenarios** in `factory/holdout/<id>.md`.
+- **03 build**: headless Claude Code (sonnet) implements the spec with tests.
+- **04 qa**: `npm run test` then `npm run build`; exit codes and output tails are recorded.
+- **05 review**: `codex exec --sandbox read-only` receives spec + holdout + git diff and returns a
+  strict JSON verdict. Parsing is defensive; malformed output counts as `fail`. A pass with any
+  unsatisfied holdout scenario is overridden to `fail`.
+- **loop**: on qa or review failure the findings go back to the builder. Maximum 2 retries
+  (3 attempts), then the request ends as `failed`.
+- **06 integrate**: `git commit` referencing the request id, then a second small commit with the
+  ledger and dashboard. The `deploy` hook in `factory/config.json` is `null` (no-op).
+
+## Run a request
+
+```bash
+npm install
+node factory/run.mjs factory/requests/000-smoke.md   # needs `claude` and `codex` CLIs logged in
+node factory/render.mjs                              # regenerate factory/dashboard.html
+open factory/dashboard.html
+```
+
+The runner refuses to start if the working tree has uncommitted changes outside `factory/`.
+
+## Holdout isolation
+
+The builder must never see `factory/holdout/**`. Two layers:
+
+1. **Physical (the real boundary):** during the build stage `factory/holdout/` is moved out of
+   the working tree into a random temp directory and restored in a `finally` block
+   (`factory/lib/holdout.mjs`). The holdout files are also not committed until the integrate
+   stage, so they are not in git history while the builder runs.
+2. **Permission deny rules:** the builder runs with `--settings` and `--disallowedTools` denying
+   Read/Edit/Write/Grep on `factory/holdout/**`.
+
+Retry feedback sent to the builder contains only the reviewer's general findings and a *count*
+of failed hidden checks, never holdout text.
+
+`node factory/check-isolation.mjs` tests this with a canary file against the real builder flags
+and writes `factory/evidence/isolation-check.json` with the agent's own account of each attempt
+(Read, Glob, Grep, and a `node -e` file read). The canary token is generated per run and only
+counts as leaked if it appears in the agent's answer. Layer 1 exists because the allow-list
+permits `Bash(node *)`, so path-based deny rules on the Read tool alone are not a complete boundary.
+
+## Where the evidence lives
+
+| Path | What |
+|------|------|
+| `factory/ledger.jsonl` | One JSON line per stage event: `ts, request, stage, attempt, agent, status, duration_ms, summary, artifacts, commit` (+ `details` for qa/review) |
+| `factory/specs/`, `factory/holdout/` | Generated specs and holdout scenarios |
+| `factory/dashboard.html` | Static timeline view rendered from the ledger (opens from `file://`) |
+| `factory/evidence/` | Isolation check output |
+| `git log` | One feature commit per request plus one evidence commit |
+
+## Configuration
+
+`factory/config.json`: models per stage, per-stage timeouts, retry count, hooks. API keys are not
+stored in the repo; the `apiKeyHelper` hook is a placeholder for macOS Keychain lookup.
+There are no `.env` files and no runtime dependencies in the factory (Node 22 built-ins only).
+
+## Known limitations
+
+- Claude Code runs with `--permission-mode acceptEdits` and an allow-list of tools, not with
+  skip-all-permissions. If the process is killed mid-build, the holdout directory stays in the
+  temp stash (`/tmp/factory-stash-*`) and must be restored by hand.
+- No real deployment; the review diff is truncated at 60,000 characters.

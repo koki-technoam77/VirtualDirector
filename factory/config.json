@@ -1,0 +1,18 @@
+{
+  "maxRetries": 2,
+  "models": {
+    "spec": "sonnet",
+    "build": "sonnet",
+    "review": null
+  },
+  "timeoutsMs": {
+    "spec": 300000,
+    "build": 900000,
+    "qa": 300000,
+    "review": 420000
+  },
+  "hooks": {
+    "deploy": null,
+    "apiKeyHelper": "TODO: API keys come from the macOS Keychain later. Nothing is read from env files."
+  }
+}
