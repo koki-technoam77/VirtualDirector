@@ -16,9 +16,9 @@ export type EditResult = { ok: true; article: Article } | { ok: false; error: st
 // Browsers submit textarea and hidden-field line breaks as CRLF; compare and store LF.
 const eol = (t: string) => t.replace(/\r\n?/g, "\n");
 
-const SLUG = /^[a-z0-9][a-z0-9-]*$/;
+export const SLUG = /^[a-z0-9][a-z0-9-]*$/;
 
-function paths(slug: string, root: string) {
+export function paths(slug: string, root: string) {
   return {
     article: path.join(root, "content", "articles", `${slug}.json`),
     transcript: path.join(root, "content", "transcripts", `${slug}.txt`),
