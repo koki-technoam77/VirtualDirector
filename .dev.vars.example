@@ -6,3 +6,6 @@ R2_SECRET_ACCESS_KEY=
 CREATE_PASSCODE=
 LOCAL_DEV=
 LOCAL_BASE_URL=
+
+# URL of the local shorts-pipeline service (no auth; do not expose publicly)
+SHORTS_PIPELINE_URL=http://localhost:3470
