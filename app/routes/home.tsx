@@ -3,8 +3,8 @@ import { HeroFlow } from "../components/landing/HeroFlow";
 import { RecutRounds } from "../components/landing/RecutRounds";
 import { SamplePhone, VideoPlaceholder } from "../components/landing/SamplePhone";
 
-// プロジェクトを作る API（POST /api/projects）ができたら true にする。
-export const INTAKE_OPEN = false;
+// プロジェクトを作る API（POST /api/projects）ができたので true。
+export const INTAKE_OPEN = true;
 
 const REPO_URL = "https://github.com/koki-technoam77/VirtualDirector";
 

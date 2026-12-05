@@ -12,6 +12,8 @@ export interface TakeRow {
 export interface Db {
   readonly d1: D1Database;
   projectExists(projectId: string): Promise<boolean>;
+  // Creates a project in the 'proposed' state so the upload page can be opened right away.
+  createProject(args: { id: string; url: string }): Promise<void>;
   getTake(takeId: string): Promise<TakeRow | null>;
   // 元動画を登録する。number はプロジェクト内の連番。
   insertTake(args: { id: string; projectId: string; sourceKey: string }): Promise<void>;
@@ -26,6 +28,9 @@ export function createDb(d1: D1Database): Db {
     async projectExists(projectId) {
       const row = await d1.prepare("SELECT 1 AS x FROM projects WHERE id = ?").bind(projectId).first();
       return row !== null;
+    },
+    async createProject({ id, url }) {
+      await d1.prepare("INSERT INTO projects (id, url, status) VALUES (?, ?, 'proposed')").bind(id, url).run();
     },
     async getTake(takeId) {
       return d1.prepare("SELECT id, project_id, number, source_key, status FROM takes WHERE id = ?").bind(takeId).first<TakeRow>();
