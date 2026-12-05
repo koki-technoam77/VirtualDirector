@@ -1,0 +1,1 @@
+- [002-story-angles] If the transcript write succeeds and the article write fails, `writeDraftToRepo` leaves an orphaned transcript. A retry generates a new slug. Clean up the transcript created by the failed attempt.
