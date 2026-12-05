@@ -5,7 +5,7 @@ import type { Page } from "./site";
 import { timed } from "./timing";
 
 const COUNT = 3;
-// 案づくりだけ考える深さを下げる（事実確認の評価役は既定のまま）。根拠: 計測で案づくりが所要時間の大半だった
+// 案づくりだけ考える深さを下げる（評価役は既定のまま）。2026-12-05 計測: low は案づくり41秒・残った文 5/6/6、medium は63秒・8/8/5、既定は88秒
 const DRAFT_THINKING = "low";
 const PROMPT_CHARS_PER_PAGE = 6000;
 

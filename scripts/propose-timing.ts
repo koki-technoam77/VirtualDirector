@@ -6,6 +6,8 @@
 // キーは環境変数 GEMINI_API_KEY からだけ読む。
 import { readFileSync, writeFileSync } from "node:fs";
 import { createGemini } from "../app/lib/gemini.server";
+import { dropUnsupported } from "../app/lib/research/facts";
+import { MODELS } from "../app/lib/gemini.server";
 import { checkFacts, draftProposals } from "../app/lib/research/propose";
 import { fetchSite, profileSite, type Page } from "../app/lib/research/site";
 import { SEED_RUBRIC } from "../app/lib/rubric-seed";
@@ -28,7 +30,13 @@ if (fetchIdx > 0) {
 
 const key = process.env.GEMINI_API_KEY;
 if (!key) { console.error("GEMINI_API_KEY is not set"); process.exit(1); }
-const gemini = createGemini(key);
+const base = createGemini(key);
+// THINKING=low|medium|default で、案づくり（編集役）の考える深さを測定用に上書きする。default は指定なし
+const level = process.env.THINKING ?? "low";
+const gemini: typeof base = {
+  ...base,
+  json: args => base.json({ ...args, ...(args.model === MODELS.editor ? { thinkingLevel: level === "default" ? undefined : (level as "low" | "medium") } : {}) }),
+};
 const fixture: Fixture = JSON.parse(readFileSync(FIXTURE, "utf8"));
 
 // 提案づくりへの入力（業種・事実）は profileSite で作る。この呼び出しは計測の対象外
@@ -46,8 +54,13 @@ const draftMs = Date.now() - t;
 t = Date.now();
 const proposals = await checkFacts(gemini, { drafts, pages: fixture.pages, rubric: SEED_RUBRIC });
 const checkMs = Date.now() - t;
-console.log(JSON.stringify({
-  draftStepMs: draftMs, checkStepMs: checkMs, totalMs: draftMs + checkMs,
-  pages: fixture.pages.length, pageChars: fixture.pages.reduce((n, p) => n + p.text.length, 0),
-  scriptLines: drafts.map(d => d.script.length), keptLines: proposals.map(p => p.script.length),
-}));
+// 件数だけ出す（台本の文は出さない）
+const perProposal = drafts.map((d, i) => {
+  const codeDropped = dropUnsupported(d.script, fixture.pages).dropped.length;
+  const kept = proposals[i].script.length;
+  return {
+    drafted: d.script.length, factual: d.script.filter(l => l.factual).length,
+    droppedByQuoteCheck: codeDropped, droppedByJudge: d.script.length - codeDropped - kept, kept,
+  };
+});
+console.log(JSON.stringify({ thinking: level, draftStepMs: draftMs, checkStepMs: checkMs, totalMs: draftMs + checkMs, perProposal }));
