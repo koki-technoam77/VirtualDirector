@@ -266,3 +266,15 @@ out. Do not add or polish editor-desk UI. Existing desk pages may stay as they a
   to full scale (named constants in `remotion/theme.ts`). Meeting those constants satisfies the
   requirement. Per-word ducking or measuring individual words is out of scope and can never be a
   blocking finding.
+
+### Japanese quality rules (request 017)
+- Vocabulary hints: the transcription request carries a `prompt` built by code from the video
+  title plus optional user terms (CLI `--terms "a,b"`, API header `x-terms`, URL-encoded,
+  comma separated; at most 20 terms, 200 characters in total). This only biases spelling of
+  what was said; nothing else in the pipeline changes. Seen in a real run: 更年期 was
+  transcribed as 高年期 without a hint.
+- Telop line breaking for Japanese: the telop text style uses `wordBreak: "auto-phrase"` and
+  `textWrap: "balance"` (values live in `remotion/theme.ts`), so a line never breaks inside a
+  phrase such as から. The two-line limit still holds: the per-page character budget for
+  text without spaces is a named constant sized for two lines at the theme font size.
+- The 20 to 60 second rule above is implemented in this request if it is not yet enforced.
