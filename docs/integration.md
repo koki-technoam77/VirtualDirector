@@ -2,7 +2,7 @@
 
 チームの決定：**前半の体験（サイトのリンク → 提案・台本 → 撮影した動画のアップロード）は Alex のアプリ**、**「動画が届いた → ショート動画ができる」は `shorts-pipeline/`**。この文書はその継ぎ目の説明です。
 
-> 注意：`docs/decisions.md` には、これと異なる以前の決定（shorts-pipeline の一部を Cloudflare に移し、Remotion をやめる）の行があります。この文書はその行を変えていません。どちらで進めるか、チームの確認が必要です。
+> 注意：`docs/decisions.md` には、これと異なる以前の決定（shorts-pipeline の一部を Cloudflare に移し、Remotion をやめる）の行があります。2026-12-05 18:35 にリポジトリのオーナーが「生成は shorts-pipeline（Remotion）で行う」と決め、その行を `docs/decisions.md` に足しました。以前の行は記録として残しています。
 
 ## 役割分担
 
