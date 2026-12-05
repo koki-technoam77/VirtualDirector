@@ -1,27 +1,30 @@
 import Link from "next/link";
-import { formatPublishedDate, listPublishedArticles, loadArticles } from "@/lib/articles";
+import { formatPublishedDate } from "@/lib/articles";
+import { homeItems } from "@/lib/home";
 import { publicationName, publicationTagline } from "@/lib/publication";
+import { listPublishedVideos } from "@/lib/render";
+
+const KIND_LABEL = { article: "Article", video: "Video" } as const;
 
 export default function Home() {
-  const articles = listPublishedArticles(loadArticles());
+  const items = homeItems(listPublishedVideos());
   return (
     <main>
       <h1>{publicationName}</h1>
       <p>{publicationTagline}</p>
-      {articles.length === 0 ? (
-        <p>No articles yet. Check back soon.</p>
+      {items.length === 0 ? (
+        <p>No videos yet. Check back soon.</p>
       ) : (
         <ul>
-          {articles.map((a) => (
-            <li key={a.slug}>
+          {items.map((a) => (
+            <li key={a.href}>
+              <p>{KIND_LABEL[a.kind]}</p>
               <h2>
-                <Link href={`/articles/${a.slug}`}>{a.title}</Link>
+                <Link href={a.href}>{a.title}</Link>
               </h2>
-              <p>{a.summary}</p>
+              {a.summary && <p>{a.summary}</p>}
               <p>
                 <time dateTime={a.publishedAt}>{formatPublishedDate(a.publishedAt)}</time>
-                {" · "}
-                {a.interviewee}
               </p>
             </li>
           ))}

@@ -3,6 +3,61 @@ import { execFile } from "node:child_process";
 const AUDIO_SAMPLE_RATE = "16000";
 const FFMPEG_TIMEOUT_MS = 10 * 60_000;
 
+export type TimeRange = { start: number; end: number };
+
+// Output is constant-frame-rate so each range lasts a whole number of frames; subtitle timing
+// uses the same snapped durations, so cues cannot drift from playback.
+export const OUTPUT_FPS = 30;
+const FRAME_EPSILON = 1e-9;
+
+// Video frames cover the whole range (floor start, ceil end); audio is cut at the exact
+// transcript times and padded with silence to the frame-aligned length.
+export function frameRange(r: TimeRange): { from: number; to: number } {
+  const from = Math.floor(r.start * OUTPUT_FPS + FRAME_EPSILON);
+  const to = Math.max(from + 1, Math.ceil(r.end * OUTPUT_FPS - FRAME_EPSILON));
+  return { from, to };
+}
+
+export function frameCount(r: TimeRange): number {
+  const { from, to } = frameRange(r);
+  return to - from;
+}
+
+const AUDIO_DECIMALS = 6;
+const MS_PER_SECOND = 1000;
+
+export function audioFilter(r: TimeRange, i: number): string {
+  const { from, to } = frameRange(r);
+  const lead = Math.max(0, r.start - from / OUTPUT_FPS);
+  const total = (to - from) / OUTPUT_FPS;
+  const delay = lead > 0 ? `adelay=${Math.round(lead * MS_PER_SECOND)}:all=1,` : "";
+  return (
+    `[0:a]atrim=start=${r.start.toFixed(AUDIO_DECIMALS)}:end=${r.end.toFixed(AUDIO_DECIMALS)},asetpts=PTS-STARTPTS,` +
+    `${delay}apad=whole_dur=${total.toFixed(AUDIO_DECIMALS)},atrim=end=${total.toFixed(AUDIO_DECIMALS)},asetpts=PTS-STARTPTS[a${i}]`
+  );
+}
+
+// Joins the given ranges of one recording, in the given order, into a single mp4.
+export function joinSegments(sourcePath: string, ranges: TimeRange[], outPath: string): Promise<void> {
+  const parts = ranges.map((r, i) => {
+    const { from, to } = frameRange(r);
+    return (
+      `[0:v]fps=${OUTPUT_FPS},trim=start_frame=${from}:end_frame=${to},setpts=PTS-STARTPTS[v${i}];` +
+      audioFilter(r, i)
+    );
+  });
+  const inputs = ranges.map((_, i) => `[v${i}][a${i}]`).join("");
+  const filter = `${parts.join(";")};${inputs}concat=n=${ranges.length}:v=1:a=1[v][a]`;
+  const args = ["-y", "-i", sourcePath, "-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-f", "mp4", outPath];
+  return new Promise((resolve, reject) => {
+    execFile("ffmpeg", args, { timeout: FFMPEG_TIMEOUT_MS }, (err) => {
+      if (!err) return resolve();
+      const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
+      reject(new Error(missing ? "ffmpeg is not installed" : "ffmpeg could not make the video from this recording"));
+    });
+  });
+}
+
 // The only place ffmpeg is called. Arguments are an array, never a shell string.
 // Paths are built by code from the video id, not taken from user input.
 export function extractAudio(sourcePath: string, outPath: string): Promise<void> {

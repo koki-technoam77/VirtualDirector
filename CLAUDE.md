@@ -106,3 +106,68 @@ The article flow already built stays; videos are a second content type on the sa
   have no time. Cautions about publishing risk are produced by the model, stored as an optional
   `caution` string on a kept segment, and shown to the expert. Code never blocks on a caution
   and never tries to detect such content itself.
+
+## Direction update (17:05): video only, telops with Remotion
+- This product is a video factory. Article features are removed (request 009). Everything
+  above that describes articles, angles, drafts or quote verification is history, not a rule.
+  Do not touch `factory/` history (requests, specs, holdouts, ledger of 001-004 stay as evidence).
+- After removal: the public home lists published videos only; `/desk` lists videos only.
+
+### Telop (burned-in caption) rules
+- Pipeline: ffmpeg (`lib/media.ts`) cuts and joins the approved segments into
+  `content/videos/<id>/cut.mp4` (git-ignored); Remotion then burns telops onto it and writes
+  `public/videos/<id>.mp4`. The `.vtt` file is still produced for accessibility.
+- Telop text is always the transcript text of the approved segments, mapped onto the cut
+  timeline. Splitting a long segment into pages is done by a pure function in `lib/telop.ts`
+  (split on sentence punctuation, then by a maximum character count; time is shared between
+  pages in proportion to their character count because the speech API gives no word timings).
+  Captions are passed to Remotion as `{ text, startMs, endMs }[]`.
+- Remotion code lives in `remotion/` (`index.ts`, `Root.tsx`, composition id `TelopVideo`).
+  Composition size, fps and duration come from the input props via `calculateMetadata`.
+  Render each caption page in a `<Sequence>`; use only frame-based animation
+  (`useCurrentFrame`, `interpolate`/`spring`), never CSS transitions or timers.
+- Rendering is called only from `lib/telop-render.ts` using `@remotion/bundler` (`bundle`) and
+  `@remotion/renderer` (`selectComposition`, `renderMedia`, codec h264). Read the installed
+  package docs/types for the exact API and for how a local video file must be exposed to the
+  composition (public dir + `staticFile`, or a local URL) — do not guess.
+- Telop look: bottom centre, bold, white text with a dark outline, at most two lines, inside
+  safe margins, readable at phone size. A font stack that renders Japanese and English.
+- Unit tests mock `lib/telop-render.ts`. Add `npm run telop:smoke`, a script that really renders
+  a 3-second generated clip with two caption pages and prints the output path. It is not part
+  of `npm test`.
+- Add a README line: Remotion has its own licence terms (see remotion.dev/license).
+
+### Silence trimming rules (request 011)
+- Silences are detected only in `lib/media.ts` with ffmpeg `silencedetect`
+  (named constants: noise threshold -35 dB, minimum silence 0.45 s, padding kept 0.12 s per side).
+- A pure, unit-tested module `lib/timeline.ts` builds the final timeline: for each approved
+  segment in plan order, remove detected silences longer than the minimum (keeping the padding),
+  giving a list of source ranges plus a function that maps a source time to an output time.
+  Rendering, VTT and telop timing all use this one timeline; nothing else computes output times.
+- The desk shows three numbers computed by code: original length, length after the editor's
+  cuts, length after silence trimming.
+- Trimming never changes what is said: no speech range is dropped, only silence.
+
+## Direction update (17:10): the output is short vertical videos
+Team flow: (1) the user gives a site or channel link, (2) the product proposes what to record
+and a talking-point list or script, (3) the expert records about ten minutes, (4) the product
+returns three good short videos. This repo's job is step 4: recording in, finished shorts out.
+Steps 1-2 are built by teammates and are out of scope here.
+
+### Short video rules
+- Output format is fixed: 1080x1920, 30 fps, h264 + aac. The source is fitted with
+  `objectFit: "cover"` (centre crop for landscape recordings).
+- One recording produces up to three shorts. `cutplan.json` becomes
+  `shorts: [{ id, hook, title, description, keep: [{ segmentIndex, reason, caution?, approved }] }]`.
+  Each short is at most 60 seconds (computed by code from the timeline), a segment may be used
+  by at most one short, and each short is approved, rendered and published on its own.
+  Files: `public/videos/<videoId>-<shortId>.mp4` and `.vtt`.
+- `hook` is a short on-screen title written by the model (max 28 characters). It is shown as a
+  title card, never as something the expert said, and the expert sees it before approving.
+- Effects are template features in the Remotion composition, all frame-based: hook title card
+  over the first 2 seconds, a thin progress bar, a gentle punch-in zoom (scale 1.00 to 1.06)
+  that alternates per caption page, and a 1.5 second end card with the channel name.
+- Background music: files in `assets/bgm/*.mp3`. The repo ships exactly one loop that is
+  synthesised by our own script (`npm run bgm:make`, ffmpeg tone generator), so there is no
+  third-party music in the repo. Music is looped under the voice at a fixed low volume
+  (named constant) and can be switched off per short. Never download music.
