@@ -1,4 +1,78 @@
-# c0mpiled15
+# shorts-pipeline — a recording goes in, finished short videos come out
+
+Part of VirtualDirector, built at c0mpiled-15 (2026-12-05) for the YC request
+**The $15-an-Hour Expert**: a clinic wants to post videos but the doctor has ten minutes a
+week. The doctor only talks to a phone; the staff member who uploads the recording gets up to
+three finished vertical shorts back. Planning the cut, captions, effects and sound is done by
+the pipeline. The credentialed person is asked for one thing only: approval before publishing.
+
+This folder is two things, and both are the submission:
+
+1. **The product part**: recording → transcript with word timings → cut plan → up to three
+   1080x1920 shorts with burned-in telops, hook title, progress bar, zoom, end card, evened
+   voice loudness, optional music and CC0 sound effects.
+2. **The software factory that built it** (`factory/`): every feature came in as a
+   plain-language request and went through spec → build → tests → review by a different model
+   with hidden checks → commit. The full record is in `factory/ledger.jsonl`.
+
+## Try it
+
+```
+npm ci
+npm run shorts -- path/to/recording.mp4      # prints progress, then the result JSON
+```
+
+Needs Node 22, ffmpeg, and an OpenAI API key in the macOS keychain
+(service `c0mpiled15-llm`, account `openai`) or in `LLM_API_KEY`. Nothing is read from files.
+The HTTP API used by the app at the repository root is described in `../docs/integration.md`.
+
+## What was measured today
+
+All on the development Mac, with a synthetic test recording (text-to-speech voice, no real
+person, no patient data). Single runs, not averages.
+
+| What | Result | How it was measured |
+|---|---|---|
+| 90.2 s recording → 3 shorts (14.2 s, 16.9 s, 18.5 s) | 103 s, 106 s and 175 s wall clock in three runs | `npm run shorts`, timed by the shell; the slowest run had other jobs on the machine |
+| Same flow through the root app's endpoints (upload → generate → poll → fetch video) | done in about 100 s, video fetched with HTTP 200 | curl against both local servers |
+| Retake, off-topic remark and a "we guarantee you will feel better" line in the test script | all three were left out of the cut plan | read from the plan printed by the run |
+| Voice loudness of one rendered short | -14.3 LUFS (target -14) | ffmpeg `loudnorm` measurement pass |
+
+Not verified: nobody has listened to the audio mix; music has never been mixed in a real run
+(the music folder was empty); the editor-desk pages were never clicked through in a browser;
+shorts below the team's 20-second minimum are not rejected yet.
+
+## The factory's record
+
+Counted from `factory/ledger.jsonl` at the time of writing (script-free: one line per event).
+
+| | |
+|---|---|
+| Plain-language requests taken to an integrated commit | 14 |
+| Factory runs needed (a run = up to three build/review attempts) | 20 |
+| Reviews by the second model | 48 (34 failed, 14 passed) |
+| Blocking findings raised by the reviewer | 67 |
+| Hidden checks the builder's own tests missed | 32 |
+| Times the factory itself had to be changed | 5 (`fix(factory)` commits) |
+| Advisory findings parked in `factory/backlog.md` | 17 |
+| Tests in the product today | 163 |
+
+What the record shows, including what went wrong:
+
+- **Green tests were not enough.** With tests passing, the reviewer still found a button with
+  no handler, quotes verified against words that were never said, and a transcription call that
+  would have sent the recording and the API key to the wrong provider.
+- **A strict reviewer shipped nothing.** The first real request failed three attempts on
+  exotic findings. The factory was changed four times to converge: severity gating, a
+  re-review that only verifies fixes, binding design rulings, an advisory backlog.
+- **Ambiguous design stops the line; a human ruling restarts it.** One request failed six
+  reviews in 18 minutes and passed in two and a half minutes after four lines of rulings were
+  written into `CLAUDE.md`.
+- **"Passed" still lied once.** The request to remove an old feature passed review, but the
+  builder had no permission to delete files and only removed the links. It was caught by
+  looking at the tree and fixed by hand (commit `db80277`).
+- **Hidden checks are sometimes undecidable.** Several runs passed with a hidden check marked
+  "unclear" rather than satisfied. That is recorded, not hidden.
 
 A small Next.js seed app plus a **software factory**: a plain Node script that drives
 coding agents through SDLC stages and writes a machine-generated evidence trail.
