@@ -99,3 +99,10 @@ The article flow already built stays; videos are a second content type on the sa
   real ffmpeg on a generated test tone and must skip itself when ffmpeg is missing.
 - Out of scope: uploading to YouTube, accounts, multi-user, mobile-specific layouts beyond
   a single-column card that works at phone width.
+- Target length: a cut plan with a target length is valid only if the summed duration of its
+  kept segments is less than or equal to the target. Code computes the sum from the transcript
+  times; the model's own claim about length is never used.
+- Positioning (16:50): a video factory for clinics that want to post videos as marketing but
+  have no time. Cautions about publishing risk are produced by the model, stored as an optional
+  `caution` string on a kept segment, and shown to the expert. Code never blocks on a caution
+  and never tries to detect such content itself.
