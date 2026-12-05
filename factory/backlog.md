@@ -12,3 +12,6 @@
 - [013-bgm-and-effects] The hook tests check the card duration but never exercise its fade calculation. A regression test for the previously failing 12-frame hook would catch a return of the playback error.
 - [013-bgm-and-effects] scripts/studio.mjs invokes ffmpeg directly to generate the preview clip. The project rules require ffmpeg calls to go through lib/media.ts.
 - [016-sound] The new 0.25-second cutoff also suppresses the whoosh into a six-frame final kept part. Criterion 5 calls for an effect at that transition. The whoosh could play for the remaining frames.
+- [009-remove-articles] The old desk link is gone, but the supplied excerpt shows neither route deletions nor HTTP checks. Whether the four retired addresses return 404 remains unverified.
+- [009-remove-articles] The desk ordering test finds “New” in the “New video” link before it reaches the list, so reversed rows would still pass. Compare the positions of the two video links instead.
+- [009-remove-articles] Holdout result unclear: Publication order and visibility (The page preserves the order returned by `homeItems`. The excerpt omits the bodies of `homeItems` and `listPublishedShorts`, so the date comparison and publication filter cannot be verified.)
