@@ -7,6 +7,8 @@
     "app/**/.client/**/*",
     "workers/**/*",
     "tests/**/*",
+    "container/src/ass.ts",
+    "container/src/ffmpeg-args.ts",
     "worker-configuration.d.ts"
   ],
   "compilerOptions": {
