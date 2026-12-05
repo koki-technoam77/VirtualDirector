@@ -240,3 +240,18 @@ out. Do not add or polish editor-desk UI. Existing desk pages may stay as they a
   (`security find-generic-password -s c0mpiled15-llm -a openai -w`) when the variable is not
   already set; if missing, print one clear line and exit. Never log or store the key.
 - Unit tests mock transcription, the LLM and rendering. No test calls the network or Remotion.
+
+## Effects and sound (requests 013 and 016) — replaces the earlier music rule
+- No synthesised loop and no `bgm:make` script. Music comes from `assets/bgm/*.mp3`, which are
+  user-supplied, git-ignored tracks named by mood (`calm-warm.mp3`). The model picks one file
+  name per short from the list of files that exist; code accepts the pick only if that file
+  exists, otherwise the short has no music. An empty folder is normal and must not fail.
+- Sound effects are the CC0 files in `assets/sfx/` (see `index.json`, kinds: pop, click, whoosh,
+  ding). Use them from the Remotion composition: one pop when the hook title appears, a quiet
+  whoosh at each cut between kept ranges, one ding on the end card. Volumes are named constants
+  in `remotion/theme.ts`; effects are quieter than the voice.
+- Word-level telop: when word timings exist, the word being spoken is drawn in the accent colour
+  and each caption page pops in with a short spring. Without word timings the page still pops in.
+- Request 013 is visuals only (telop animation, hook title card, progress bar, zoom, end card,
+  emphasis colour, `remotion/theme.ts`, `npm run studio`). Request 016 is sound only
+  (loudness normalisation, music pick and mix, sound effects).

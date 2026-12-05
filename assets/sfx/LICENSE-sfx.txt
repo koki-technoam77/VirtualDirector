@@ -1,0 +1,74 @@
+Sound effects license record (fetched 2026-12-05)
+All files in this folder are CC0 1.0 (public domain dedication) from Kenney.
+
+==================================================
+Pack: Interface Sounds (1.0) by Kenney
+Source page: https://kenney.nl/assets/interface-sounds  (page shows 'CC0 License' -> https://creativecommons.org/publicdomain/zero/1.0/)
+Download URL: https://kenney.nl/download/6173736574732f696e746572666163652d736f756e6473/<signed token>  (obtained via https://kenney.nl/download-link/6173736574732f696e746572666163652d736f756e6473 ; signed, expiring link; archive: pack.zip, 834536 bytes)
+Date: 2026-12-05
+Verbatim License.txt from archive:
+-----
+	
+
+	Interface Sounds (1.0)
+
+	Created/distributed by Kenney (www.kenney.nl)
+	Creation date: 11-02-2020
+
+			------------------------------
+
+	License: (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	This content is free to use in personal, educational and commercial projects.
+	Support us by crediting Kenney or www.kenney.nl (this is not mandatory)
+
+			------------------------------
+
+	Donate:   http://support.kenney.nl
+	Patreon:  http://patreon.com/kenney/
+
+	Follow on Twitter for updates:
+	http://twitter.com/KenneyNL-----
+
+==================================================
+Pack: UI Audio (UI SFX Set) by Kenney Vleugels
+Source page: https://kenney.nl/assets/ui-audio  (page shows 'CC0 License' -> https://creativecommons.org/publicdomain/zero/1.0/)
+Download URL: https://kenney.nl/download/6173736574732f75692d617564696f/<signed token>  (obtained via https://kenney.nl/download-link/6173736574732f75692d617564696f ; signed, expiring link; archive: pack.zip, 411949 bytes)
+Date: 2026-12-05
+Verbatim License.txt from archive:
+-----
+	
+
+	UI SFX Set
+
+	by  Kenney Vleugels (Kenney.nl)
+
+			------------------------------
+
+	License (Creative Commons Zero, CC0)
+	http://creativecommons.org/publicdomain/zero/1.0/
+
+	You may use these assets in personal and commercial projects.
+	Credit (Kenney or www.kenney.nl) would be nice but is not mandatory.
+
+			------------------------------
+
+	Donate:   http://support.kenney.nl
+	Request:  http://request.kenney.nl
+
+	Follow on Twitter for updates:
+	@KenneyNL-----
+
+File mapping (original -> delivered):
+pop-1 | pop | Kenney Interface Sounds | pluck_001.ogg
+pop-2 | pop | Kenney Interface Sounds | drop_001.ogg
+click-soft | click | Kenney UI Audio | click3.ogg
+click-1 | click | Kenney Interface Sounds | click_001.ogg
+click-2 | click | Kenney Interface Sounds | select_001.ogg
+whoosh-1 | whoosh | Kenney Interface Sounds | scroll_001.ogg
+whoosh-2 | whoosh | Kenney Interface Sounds | scroll_005.ogg
+whoosh-3 | whoosh | Kenney Interface Sounds | minimize_004.ogg
+whoosh-4 | whoosh | Kenney Interface Sounds | maximize_005.ogg
+ding-soft | ding | Kenney Interface Sounds | confirmation_001.ogg
+ding-2 | ding | Kenney Interface Sounds | glass_001.ogg

@@ -43,3 +43,7 @@ next-env.d.ts
 # uploaded recordings (large, private)
 content/videos/*/source.*
 content/videos/*/cut*.mp4
+
+# user-supplied music (licence stays with the user)
+assets/bgm/*.mp3
+assets/bgm/*.wav
