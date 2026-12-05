@@ -4,6 +4,7 @@
 
 ハッカソン用のプロジェクトです。このリポジトリに、アイデア・決めたこと・コードをすべて置きます。
 
+- **いま見られるもの（試作）：https://video-factory.alex-weber-k.workers.dev** （ランディングページ。入力欄はまだ動きません。作業中のブランチは `prototype`）
 - 元のメモ：[docs/idea-memo.md](docs/idea-memo.md)
 - 決めたことの記録：[docs/decisions.md](docs/decisions.md)
 - 設計書：[docs/design.md](docs/design.md)
@@ -70,7 +71,8 @@ flowchart LR
 決まり次第、[docs/decisions.md](docs/decisions.md) に移します。
 
 - **締め切りと、デモの見せ方**
-- **役割分担**
+- **役割分担**（字幕とBGMは Koki。それ以外の分け方は未定）
+- **Koki の字幕・BGMの処理と、Cloudflare 側の流れのつなぎ方**
 
 ## 動かし方（ローカル）
 

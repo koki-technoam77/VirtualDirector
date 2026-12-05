@@ -1,3 +1,5 @@
+import type { BenchmarkVideo, Rubric } from "./types";
+
 // D1 へのアクセスはここに集める。後続のタスクが必要になったときにメソッドを足す。
 export interface TakeRow {
   id: string;
@@ -13,6 +15,9 @@ export interface Db {
   getTake(takeId: string): Promise<TakeRow | null>;
   // 元動画を登録する。number はプロジェクト内の連番。
   insertTake(args: { id: string; projectId: string; sourceKey: string }): Promise<void>;
+  getRubric(industry: string): Promise<Rubric | null>;
+  saveRubric(rubric: Rubric): Promise<void>;
+  saveBenchmarks(industry: string, videos: BenchmarkVideo[]): Promise<void>;
 }
 
 export function createDb(d1: D1Database): Db {
@@ -32,6 +37,21 @@ export function createDb(d1: D1Database): Db {
         )
         .bind(id, projectId, projectId, sourceKey)
         .run();
+    },
+    async getRubric(industry) {
+      const row = await d1.prepare("SELECT json FROM rubrics WHERE industry = ?").bind(industry).first<{ json: string }>();
+      return row ? (JSON.parse(row.json) as Rubric) : null;
+    },
+    async saveRubric(rubric) {
+      await d1.prepare("INSERT OR REPLACE INTO rubrics (industry, json) VALUES (?, ?)").bind(rubric.industry, JSON.stringify(rubric)).run();
+    },
+    async saveBenchmarks(industry, videos) {
+      if (videos.length === 0) return;
+      await d1.batch(
+        videos.map(v =>
+          d1.prepare("INSERT OR REPLACE INTO benchmark_videos (video_id, industry, json) VALUES (?, ?, ?)").bind(v.videoId, industry, JSON.stringify(v)),
+        ),
+      );
     },
   };
 }
