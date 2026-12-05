@@ -3,7 +3,7 @@ import path from "node:path";
 import type { ChatMessage } from "@/lib/llm";
 import { detectSilences, frameCount, joinSegments, OUTPUT_FPS, type TimeRange } from "@/lib/media";
 import { buildTimeline, keepRanges, type TimelineSegment } from "@/lib/timeline";
-import { parseIsoDate } from "@/lib/articles";
+import { parseIsoDate } from "@/lib/dates";
 import { buildCaptions } from "@/lib/telop";
 import { acceptEmphasis, MAX_EMPHASIS } from "@/lib/effects";
 import { acceptMusic, listMusic, musicPath, SFX_DIR, SFX_FILES } from "@/lib/music";
