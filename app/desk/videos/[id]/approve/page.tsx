@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import { isDeskEnabled } from "@/lib/desk";
-import { NEEDS_TRANSCRIPT, NO_PLAN, readCutPlan } from "@/lib/cutplan";
+import { NEEDS_TRANSCRIPT } from "@/lib/cutplan";
+import { NO_SHORTS, readShortPlan, shortViews } from "@/lib/shorts";
 import { readSegments, readVideo } from "@/lib/videos";
-import { ApproveCards, type Card } from "./approve-cards";
+import { ApproveCards } from "./approve-cards";
 
 export const dynamic = "force-dynamic";
 
@@ -12,33 +13,20 @@ export default async function ApprovePage({ params }: { params: Promise<{ id: st
   const video = readVideo(id);
   if (!video) notFound();
   const segments = readSegments(id);
-  const plan = readCutPlan(id);
-  if (!segments || segments.length === 0) {
+  const plan = readShortPlan(id);
+  const message = !segments || segments.length === 0 ? NEEDS_TRANSCRIPT : !plan ? NO_SHORTS : null;
+  if (message || !segments || !plan) {
     return (
       <main>
         <h1>{video.title}</h1>
-        <p role="status">{NEEDS_TRANSCRIPT}</p>
+        <p role="status">{message}</p>
       </main>
     );
   }
-  if (!plan) {
-    return (
-      <main>
-        <h1>{video.title}</h1>
-        <p role="status">{NO_PLAN}</p>
-      </main>
-    );
-  }
-  const byIndex = new Map(segments.map((s) => [s.index, s]));
-  const cards: Card[] = plan.keep.flatMap((k) => {
-    const s = byIndex.get(k.segmentIndex);
-    if (!s) return [];
-    return [{ segmentIndex: k.segmentIndex, text: s.text, reason: k.reason, caution: k.caution, seconds: s.end - s.start, approved: k.approved }];
-  });
   return (
     <main style={{ maxWidth: "32rem", margin: "0 auto", padding: "1rem" }}>
-      <h1>{plan.title}</h1>
-      <ApproveCards id={id} cards={cards} alreadyApproved={video.expertApproved} />
+      <h1>{video.title}</h1>
+      <ApproveCards id={id} shorts={shortViews(plan, segments)} />
     </main>
   );
 }

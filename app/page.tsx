@@ -2,12 +2,12 @@ import Link from "next/link";
 import { formatPublishedDate } from "@/lib/articles";
 import { homeItems } from "@/lib/home";
 import { publicationName, publicationTagline } from "@/lib/publication";
-import { listPublishedVideos } from "@/lib/render";
+import { listPublishedShorts } from "@/lib/shorts";
 
 const KIND_LABEL = { article: "Article", video: "Video" } as const;
 
 export default function Home() {
-  const items = homeItems(listPublishedVideos());
+  const items = homeItems(listPublishedShorts());
   return (
     <main>
       <h1>{publicationName}</h1>

@@ -1,22 +1,23 @@
-import { formatTime, type Video } from "@/lib/videos";
-import { readCues } from "@/lib/render";
+import { formatTime } from "@/lib/videos";
+import { readShortCues, shortMediaUrl, shortPublicUrl, type ShortView } from "@/lib/shorts";
 import { publishVideoAction, renderAction, unpublishVideoAction } from "./render-actions";
 import { VideoActionForm } from "./render-forms";
 
-export function RenderPanel({ video }: { video: Video }) {
-  const { id, status } = video;
-  if (status !== "approved" && status !== "rendered" && status !== "published") return null;
-  const cues = status === "approved" ? null : readCues(id);
+// Make / publish / unpublish controls for ONE short.
+export function RenderPanel({ id, short }: { id: string; short: ShortView }) {
+  const { status } = short;
+  if (status === "rejected") return <p role="status">Rejected by the expert. This short cannot be made or published.</p>;
+  if (status === "proposed") return <p>Waiting for the expert to approve or reject this short.</p>;
+  const cues = status === "approved" ? null : readShortCues(id, short.id);
   return (
     <section>
-      <h2>Make the video</h2>
       {status !== "published" && (
-        <VideoActionForm id={id} action={renderAction} label="Make the video" />
+        <VideoActionForm id={id} shortId={short.id} action={renderAction} label="Make the video" />
       )}
       {status !== "approved" && (
         <>
-          <video controls src={`/videos/${id}.mp4`} width={480}>
-            <track kind="subtitles" src={`/videos/${id}.vtt`} srcLang="und" label="Subtitles" default />
+          <video controls src={shortMediaUrl(id, short.id, "mp4")} width={240}>
+            <track kind="subtitles" src={shortMediaUrl(id, short.id, "vtt")} srcLang="und" label="Subtitles" default />
           </video>
           {cues && (
             <ol aria-label="Subtitles">
@@ -28,13 +29,13 @@ export function RenderPanel({ video }: { video: Video }) {
             </ol>
           )}
           {status === "rendered" ? (
-            <VideoActionForm id={id} action={publishVideoAction} label="Publish" withConsent />
+            <VideoActionForm id={id} shortId={short.id} action={publishVideoAction} label="Publish" withConsent />
           ) : (
             <>
               <p>
-                Public link: <a href={`/videos/${id}`}>{`/videos/${id}`}</a>
+                Public link: <a href={shortPublicUrl(id, short.id)}>{shortPublicUrl(id, short.id)}</a>
               </p>
-              <VideoActionForm id={id} action={unpublishVideoAction} label="Unpublish" />
+              <VideoActionForm id={id} shortId={short.id} action={unpublishVideoAction} label="Unpublish" />
             </>
           )}
         </>

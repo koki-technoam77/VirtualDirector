@@ -5,6 +5,7 @@ import { TelopVideo } from "./TelopVideo";
 export type TelopProps = {
   videoFile: string; // file name inside the bundle's public dir
   captions: Caption[];
+  hook?: string; // title card over the first seconds
   durationInFrames: number;
   fps: number;
   width: number;

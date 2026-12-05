@@ -9,6 +9,7 @@ export type TelopJob = {
   outPath: string;
   captions: Caption[];
   durationInFrames: number;
+  hook?: string; // on-screen title card at the start (never the expert's words)
 };
 
 const COMPOSITION_ID = "TelopVideo";
@@ -38,6 +39,7 @@ export async function renderTelops(job: TelopJob, root = process.cwd()): Promise
     const inputProps = {
       videoFile: SOURCE_NAME,
       captions: job.captions,
+      hook: job.hook ?? "",
       durationInFrames: job.durationInFrames,
       fps: FPS,
       width: WIDTH,

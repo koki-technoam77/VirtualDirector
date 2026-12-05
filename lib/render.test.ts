@@ -264,11 +264,14 @@ describe("publish and unpublish", () => {
 
 describe("homeItems", () => {
   it("lists videos only, newest first", () => {
-    const mk = (id: string, publishedAt: string) => ({
-      id, title: id, description: "d", chapters: [], status: "published" as const, consent: true,
-      expertApproved: true, createdAt: "", publishedAt,
+    const mk = (videoId: string, publishedAt: string) => ({
+      videoId,
+      short: {
+        id: "s1", hook: "h", title: videoId, description: "d", keep: [], status: "published" as const,
+        consent: true, publishedAt,
+      },
     });
     const items = homeItems([mk("v-1", "2026-02-01T00:00:00Z"), mk("v-2", "2026-03-01T00:00:00Z")]);
-    expect(items.map((i) => [i.kind, i.href])).toEqual([["video", "/videos/v-2"], ["video", "/videos/v-1"]]);
+    expect(items.map((i) => [i.kind, i.href])).toEqual([["video", "/videos/v-2-s1"], ["video", "/videos/v-1-s1"]]);
   });
 });

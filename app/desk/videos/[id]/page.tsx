@@ -2,9 +2,8 @@ import { notFound } from "next/navigation";
 import { isDeskEnabled } from "@/lib/desk";
 import { retryTranscriptionAction } from "./actions";
 import { CutPlanForm } from "./cut-plan-form";
-import { RenderPanel } from "./render-panel";
 import { CutPlanView } from "./cut-plan-view";
-import { readCutPlan } from "@/lib/cutplan";
+import { readShortPlan, shortViews } from "@/lib/shorts";
 import { formatTime, readSegments, readVideo } from "@/lib/videos";
 import { NO_SPEECH_MESSAGE } from "@/lib/video-messages";
 
@@ -16,7 +15,7 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
   const video = readVideo(id);
   if (!video) notFound();
   const segments = readSegments(id);
-  const plan = readCutPlan(id);
+  const plan = readShortPlan(id);
   const retry = (
     <form action={retryTranscriptionAction}>
       <input type="hidden" name="id" value={id} />
@@ -44,9 +43,8 @@ export default async function VideoPage({ params }: { params: Promise<{ id: stri
         </>
       ) : (
         <>
-          <RenderPanel video={video} />
-          <CutPlanForm id={id} hasPlan={plan !== null} defaultTarget={plan?.targetSeconds} />
-          {plan ? <CutPlanView id={id} plan={plan} segments={segments} /> : null}
+          <CutPlanForm id={id} hasPlan={plan !== null} />
+          {plan ? <CutPlanView id={id} shorts={shortViews(plan, segments)} /> : null}
         <table>
           <thead>
             <tr>

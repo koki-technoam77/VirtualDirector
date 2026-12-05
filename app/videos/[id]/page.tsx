@@ -1,44 +1,39 @@
 import { notFound } from "next/navigation";
 import { formatPublishedDate } from "@/lib/articles";
-import { getPublishedVideo, listPublishedVideos, readCues, type VideoChapter } from "@/lib/render";
-import { formatTime } from "@/lib/videos";
+import {
+  getPublishedShort,
+  listPublishedShorts,
+  readShortCues,
+  shortMediaUrl,
+  splitShortKey,
+} from "@/lib/shorts";
 
 // Statically generated; the desk actions revalidate this path on publish/unpublish.
 export const dynamicParams = true;
 
 export function generateStaticParams() {
-  return listPublishedVideos().map((v) => ({ id: v.id }));
+  return listPublishedShorts().map((p) => ({ id: `${p.videoId}-${p.short.id}` }));
 }
 
-export default async function VideoPublicPage({ params }: { params: Promise<{ id: string }> }) {
-  const { id } = await params;
-  const video = getPublishedVideo(id);
-  if (!video) notFound();
-  const cues = readCues(id) ?? [];
-  const chapters = video.chapters as VideoChapter[];
+// The id is `<videoId>-<shortId>`. The hook is a video overlay only and is not shown here.
+export default async function ShortPublicPage({ params }: { params: Promise<{ id: string }> }) {
+  const { id: key } = await params;
+  const parts = splitShortKey(key);
+  const published = parts ? getPublishedShort(parts.videoId, parts.shortId) : null;
+  if (!parts || !published) notFound();
+  const { short } = published;
+  const cues = readShortCues(parts.videoId, parts.shortId) ?? [];
   return (
     <main>
       <article>
-        <h1>{video.title}</h1>
+        <h1>{short.title}</h1>
         <p>
-          <time dateTime={video.publishedAt ?? ""}>{formatPublishedDate(video.publishedAt ?? "")}</time>
+          <time dateTime={short.publishedAt ?? ""}>{formatPublishedDate(short.publishedAt ?? "")}</time>
         </p>
-        {video.description && <p>{video.description}</p>}
-        <video controls src={`/videos/${id}.mp4`} width={640}>
-          <track kind="subtitles" src={`/videos/${id}.vtt`} srcLang="und" label="Subtitles" default />
+        <p>{short.description}</p>
+        <video controls src={shortMediaUrl(parts.videoId, short.id, "mp4")} width={360}>
+          <track kind="subtitles" src={shortMediaUrl(parts.videoId, short.id, "vtt")} srcLang="und" label="Subtitles" default />
         </video>
-        {chapters.length > 0 && (
-          <>
-            <h2>Chapters</h2>
-            <ul>
-              {chapters.map((c, i) => (
-                <li key={i}>
-                  {formatTime(c.start)} {c.title}
-                </li>
-              ))}
-            </ul>
-          </>
-        )}
         {cues.length > 0 && (
           <>
             <h2>Subtitles</h2>
