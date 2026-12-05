@@ -23,7 +23,7 @@ The AI never publishes on its own.
 
 ## LLM access
 - Server-side only, through a single module `lib/llm.ts` (OpenAI-compatible chat endpoint).
-- Base URL and model come from `factory/config.json`-independent app config in `lib/llm-config.ts`.
+- Base URL and model name live in `lib/llm-config.ts`.
 - The API key is read from `process.env.LLM_API_KEY`, injected at process start from the
   OS keychain. Never write keys to files. No `.env` files, no dotenv.
 - Tests must mock `lib/llm.ts`; tests never call the network.
