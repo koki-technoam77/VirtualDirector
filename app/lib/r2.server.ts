@@ -10,6 +10,11 @@ export const keys = {
 
 export const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 
+// 受け付ける Content-Type は動画だけ。アプリと同じオリジンから返すので、HTML などを置かせない。
+export function isVideoContentType(contentType: string): boolean {
+  return /^video\/[a-z0-9][a-z0-9.+-]*$/i.test(contentType);
+}
+
 const BUCKET_NAME = "video-factory";
 
 // Env に無い（wrangler types がシークレットを知らない）値を任意で受ける。
@@ -92,6 +97,7 @@ export async function serveObject(bucket: R2Bucket, key: string, request: Reques
     "Content-Type": head.httpMetadata?.contentType ?? "application/octet-stream",
     "Accept-Ranges": "bytes",
     "Cache-Control": "private, max-age=0",
+    "X-Content-Type-Options": "nosniff",
   });
   if (!range) {
     const obj = await bucket.get(key);

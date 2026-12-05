@@ -1,4 +1,4 @@
-import { devR2Handler, keys, MAX_UPLOAD_BYTES, parseRange, presignGet, presignPut, resolveMediaKey } from "../app/lib/r2.server";
+import { devR2Handler, isVideoContentType, keys, MAX_UPLOAD_BYTES, parseRange, presignGet, presignPut, resolveMediaKey, serveObject } from "../app/lib/r2.server";
 
 const dummyEnv = {
   R2_ACCOUNT_ID: "acc123",
@@ -79,4 +79,18 @@ describe("devR2Handler", () => {
       expect(res.status).toBe(404);
     }
   });
+});
+
+test("Content-Type は video/ だけ通す", () => {
+  for (const ok of ["video/mp4", "video/quicktime", "Video/MP4", "VIDEO/quicktime"]) expect(isVideoContentType(ok)).toBe(true);
+  for (const ng of ["text/html", "", "application/octet-stream", "video/", "xvideo/mp4", " video/mp4", "video/mp4; x=1", "text/html;video/"]) expect(isVideoContentType(ng)).toBe(false);
+});
+
+test("配信するレスポンスに nosniff が付く", async () => {
+  const bucket = {
+    head: async () => ({ size: 3, httpMetadata: { contentType: "video/mp4" } }),
+    get: async () => ({ body: new Blob(["abc"]).stream() }),
+  } as any;
+  const res = await serveObject(bucket, "projects/p1/a", new Request("http://x/"));
+  expect(res.headers.get("X-Content-Type-Options")).toBe("nosniff");
 });
