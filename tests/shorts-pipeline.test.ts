@@ -1,7 +1,9 @@
-import { getGeneration, handleGenerate, handleGetGeneration, pipelineBaseUrl, PipelineError, startGeneration } from "../app/lib/shorts-pipeline.server";
+import { getGeneration, handleGenerate, handleGetGeneration, NOT_CONFIGURED_MESSAGE, pipelineBaseUrl, PipelineError, startGeneration } from "../app/lib/shorts-pipeline.server";
 import { fakeFetch } from "./fakes";
 
 const BASE = "http://localhost:3470";
+// Local development: the localhost default applies when SHORTS_PIPELINE_URL is unset.
+const LOCAL = { LOCAL_DEV: "1" };
 
 const doneJob = {
   id: "v-abc",
@@ -79,9 +81,36 @@ describe("getGeneration", () => {
   });
 });
 
-test("pipelineBaseUrl defaults and trims trailing slashes", () => {
-  expect(pipelineBaseUrl({})).toBe(BASE);
+test("pipelineBaseUrl defaults to localhost only in local development and trims trailing slashes", () => {
+  expect(pipelineBaseUrl(LOCAL)).toBe(BASE);
+  expect(pipelineBaseUrl({})).toBeNull();
   expect(pipelineBaseUrl({ SHORTS_PIPELINE_URL: "http://example.test:1/" })).toBe("http://example.test:1");
+});
+
+describe("when the pipeline is not configured (no SHORTS_PIPELINE_URL, not local development)", () => {
+  test("generate answers 503 「準備中」 and never calls localhost", async () => {
+    const fetchImpl = fakeFetch(() => Response.json({ id: "v-abc" }));
+    const object = { body: new Blob(["video"]).stream(), size: 5, httpMetadata: { contentType: "video/mp4" } };
+    const res = await handleGenerate({
+      projectId: "p1",
+      request: post({ takeId: "take-0001" }),
+      db: { projectExists: async () => true, getTake: async () => ({ id: "take-0001", project_id: "p1", number: 1, source_key: "k", status: "uploaded" as const }) },
+      bucket: { get: async () => object } as any,
+      env: {},
+      fetchImpl,
+    });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: NOT_CONFIGURED_MESSAGE });
+    expect(NOT_CONFIGURED_MESSAGE).toBe("動画づくりの機能は準備中です");
+    expect(fetchImpl.calls).toHaveLength(0);
+  });
+
+  test("polling a job answers 503 and never calls localhost", async () => {
+    const fetchImpl = fakeFetch(() => Response.json(doneJob));
+    const res = await handleGetGeneration({ projectId: "p1", jobId: "v-abc", request: new Request("http://app/x"), db: { projectExists: async () => true }, env: {}, fetchImpl });
+    expect(res.status).toBe(503);
+    expect(fetchImpl.calls).toHaveLength(0);
+  });
 });
 
 describe("handleGenerate", () => {
@@ -91,24 +120,24 @@ describe("handleGenerate", () => {
 
   test("unknown take returns 404 and never calls the pipeline", async () => {
     const fetchImpl = fakeFetch(() => Response.json({ id: "v-abc" }));
-    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "take-0001" }), db: makeDb(null), bucket: bucketWith(null), env: {}, fetchImpl });
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "take-0001" }), db: makeDb(null), bucket: bucketWith(null), env: LOCAL, fetchImpl });
     expect(res.status).toBe(404);
     expect(fetchImpl.calls).toHaveLength(0);
   });
 
   test("a take that belongs to another project returns 404", async () => {
     const fetchImpl = fakeFetch(() => Response.json({ id: "v-abc" }));
-    const res = await handleGenerate({ projectId: "p2", request: post({ takeId: "take-0001" }), db: makeDb(take), bucket: bucketWith(null), env: {}, fetchImpl });
+    const res = await handleGenerate({ projectId: "p2", request: post({ takeId: "take-0001" }), db: makeDb(take), bucket: bucketWith(null), env: LOCAL, fetchImpl });
     expect(res.status).toBe(404);
   });
 
   test("a bad takeId returns 400", async () => {
-    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "x" }), db: makeDb(take), bucket: bucketWith(null), env: {} });
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "x" }), db: makeDb(take), bucket: bucketWith(null), env: LOCAL });
     expect(res.status).toBe(400);
   });
 
   test("a missing object in R2 returns 409", async () => {
-    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "take-0001" }), db: makeDb(take), bucket: bucketWith(null), env: {} });
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "take-0001" }), db: makeDb(take), bucket: bucketWith(null), env: LOCAL });
     expect(res.status).toBe(409);
   });
 
@@ -133,7 +162,7 @@ describe("handleGenerate", () => {
   test("a pipeline failure becomes a 502 with a message", async () => {
     const fetchImpl = fakeFetch(() => new Response("boom", { status: 500 }));
     const object = { body: new Blob(["video"]).stream(), size: 5, httpMetadata: { contentType: "video/mp4" } };
-    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "take-0001" }), db: makeDb(take), bucket: bucketWith(object), env: {}, fetchImpl });
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: "take-0001" }), db: makeDb(take), bucket: bucketWith(object), env: LOCAL, fetchImpl });
     expect(res.status).toBe(502);
   });
 });
@@ -141,13 +170,13 @@ describe("handleGenerate", () => {
 describe("handleGetGeneration", () => {
   test("proxies the job with absolute URLs", async () => {
     const fetchImpl = fakeFetch(() => Response.json(doneJob));
-    const res = await handleGetGeneration({ projectId: "p1", jobId: "v-abc", request: new Request("http://app/x"), db: { projectExists: async () => true }, env: {}, fetchImpl });
+    const res = await handleGetGeneration({ projectId: "p1", jobId: "v-abc", request: new Request("http://app/x"), db: { projectExists: async () => true }, env: LOCAL, fetchImpl });
     const body = (await res.json()) as typeof doneJob;
     expect(body.result.shorts[0].file).toBe(`${BASE}/videos/v-abc/s1.mp4`);
   });
 
   test("unknown project returns 404", async () => {
-    const res = await handleGetGeneration({ projectId: "p1", jobId: "v-abc", request: new Request("http://app/x"), db: { projectExists: async () => false }, env: {} });
+    const res = await handleGetGeneration({ projectId: "p1", jobId: "v-abc", request: new Request("http://app/x"), db: { projectExists: async () => false }, env: LOCAL });
     expect(res.status).toBe(404);
   });
 });

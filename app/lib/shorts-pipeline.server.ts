@@ -1,13 +1,15 @@
 import type { Db } from "./db.server";
+import { isLocalDev } from "./r2.server";
 
 // Thin adapter between this app and the standalone shorts-pipeline service.
 // The pipeline turns one recording into up to three finished vertical shorts.
 // It runs on a local machine and has no authentication, so never expose it publicly.
 
 export const DEFAULT_PIPELINE_URL = "http://localhost:3470";
+export const NOT_CONFIGURED_MESSAGE = "動画づくりの機能は準備中です";
 
 export type FetchImpl = typeof fetch;
-export type ShortsPipelineEnv = { SHORTS_PIPELINE_URL?: string };
+export type ShortsPipelineEnv = { SHORTS_PIPELINE_URL?: string; LOCAL_DEV?: string };
 
 export type GeneratedShort = {
   id: string;
@@ -40,7 +42,11 @@ export class PipelineError extends Error {
   }
 }
 
-export const pipelineBaseUrl = (env: ShortsPipelineEnv): string => (env.SHORTS_PIPELINE_URL || DEFAULT_PIPELINE_URL).replace(/\/+$/, "");
+// The localhost default only applies in local development; elsewhere an unset URL means the feature is off (null).
+export function pipelineBaseUrl(env: ShortsPipelineEnv): string | null {
+  const url = env.SHORTS_PIPELINE_URL || (isLocalDev(env) ? DEFAULT_PIPELINE_URL : "");
+  return url ? url.replace(/\/+$/, "") : null;
+}
 
 async function call(fetchImpl: FetchImpl, url: string, init: RequestInit): Promise<unknown> {
   let response: Response;
@@ -113,6 +119,8 @@ export async function handleGenerate(args: {
 }): Promise<Response> {
   const { projectId, request, db, bucket, env } = args;
   if (request.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
+  const baseUrl = pipelineBaseUrl(env);
+  if (!baseUrl) return json({ error: NOT_CONFIGURED_MESSAGE }, 503);
   const body = (await request.json().catch(() => null)) as { takeId?: unknown } | null;
   const takeId = body?.takeId;
   if (typeof takeId !== "string" || !TAKE_ID.test(takeId)) return json({ error: "takeId が必要です" }, 400);
@@ -126,7 +134,7 @@ export async function handleGenerate(args: {
   const contentType = object.httpMetadata?.contentType;
   try {
     const jobId = await startGeneration({
-      baseUrl: pipelineBaseUrl(env),
+      baseUrl,
       body: object.body,
       filename: `take-${take.number}.${extensionFor(contentType)}`,
       title: `take-${take.number}`,
@@ -150,9 +158,11 @@ export async function handleGetGeneration(args: {
   fetchImpl?: FetchImpl;
 }): Promise<Response> {
   if (args.request.method !== "GET") return json({ error: "GET だけ使えます" }, 405);
+  const baseUrl = pipelineBaseUrl(args.env);
+  if (!baseUrl) return json({ error: NOT_CONFIGURED_MESSAGE }, 503);
   if (!(await args.db.projectExists(args.projectId))) return json({ error: "プロジェクトが見つかりません" }, 404);
   try {
-    return json(await getGeneration({ baseUrl: pipelineBaseUrl(args.env), jobId: args.jobId, fetchImpl: args.fetchImpl }));
+    return json(await getGeneration({ baseUrl, jobId: args.jobId, fetchImpl: args.fetchImpl }));
   } catch (e) {
     if (e instanceof PipelineError) return json({ error: e.message }, e.status);
     throw e;

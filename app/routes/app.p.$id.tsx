@@ -2,8 +2,8 @@ import { env } from "cloudflare:workers";
 import { useState } from "react";
 import { data, Link } from "react-router";
 
-import { BenchmarksSection, card, focusRing, ProposalsSection, ResearchSection, SectionHeading, useProjectState } from "../components/Research";
 import { GenerationPanel } from "../components/GenerationPanel";
+import { BenchmarksSection, card, focusRing, ProposalsSection, ResearchSection, SectionHeading, useProjectState } from "../components/Research";
 import { Uploader } from "../components/Uploader";
 import { createDb } from "../lib/db.server";
 import type { Route } from "./+types/app.p.$id";
@@ -18,11 +18,11 @@ export async function loader({ params }: Route.LoaderArgs) {
   return state;
 }
 
-// プロジェクトの画面。上から ① 調査 → ② 提案 → ③ 撮影 → … → ⑥ 参考にした動画 の順に進む。
+// プロジェクトの画面。上から ① 調査 → ② 提案 → ③ 撮影 → ④ ショート動画 → … → ⑥ 参考にした動画 の順に進む。
+// ④ は shorts-pipeline に録画を送って作る（app/lib/shorts-pipeline.server.ts）。送り終えると自動で始まる。
 export default function ProjectPage({ params, loaderData }: Route.ComponentProps) {
   const { state, refresh } = useProjectState(params.id, loaderData);
   const chosen = state.proposals.some(p => p.chosen);
-  // The take that was just uploaded; generation of the shorts starts from it (shorts-pipeline).
   const [takeId, setTakeId] = useState<string | null>(null);
 
   return (
@@ -52,7 +52,7 @@ export default function ProjectPage({ params, loaderData }: Route.ComponentProps
             <SectionHeading id="shoot-heading">③ 撮影</SectionHeading>
             {chosen ? (
               <div className="mt-4 space-y-4">
-                <p className="leading-7 text-stone-700">選んだ案の台本を見ながら、スマートフォンで10分ほど撮って、ここから送ってください。</p>
+                <p className="leading-7 text-stone-700">選んだ案の台本を見ながら、スマートフォンで3分ほど撮って、ここから送ってください。</p>
                 <Uploader projectId={params.id} onUploaded={setTakeId} />
               </div>
             ) : (
@@ -61,9 +61,9 @@ export default function ProjectPage({ params, loaderData }: Route.ComponentProps
           </section>
         )}
 
-        {state.project.status === "proposed" && chosen && (
-          <section aria-labelledby="generate-heading" className={card}>
-            <SectionHeading id="generate-heading">④ ショート動画を作る</SectionHeading>
+        {state.project.status === "proposed" && (
+          <section aria-labelledby="shorts-heading" className={card}>
+            <SectionHeading id="shorts-heading">④ ショート動画</SectionHeading>
             <div className="mt-4">
               <GenerationPanel projectId={params.id} takeId={takeId} />
             </div>

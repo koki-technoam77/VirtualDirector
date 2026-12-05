@@ -27,7 +27,7 @@ export type R2Env = {
   LOCAL_BASE_URL?: string;
 };
 
-const isLocalDev = (env: R2Env) => env.LOCAL_DEV === "1";
+export const isLocalDev = (env: Pick<R2Env, "LOCAL_DEV">) => env.LOCAL_DEV === "1";
 const devUrl = (env: R2Env, key: string) => `${env.LOCAL_BASE_URL}/api/dev/r2/${key}`;
 
 async function presign(env: R2Env, method: "PUT" | "GET", key: string, expiresSec: number, contentType?: string): Promise<string> {
