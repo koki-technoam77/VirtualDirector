@@ -31,6 +31,7 @@ export type Video = {
   createdAt: string;
   publishedAt: string | null;
   transcriptionError?: string;
+  expertApprovedAt?: string;
 };
 
 export function videoDir(id: string, root = process.cwd()): string {
@@ -49,7 +50,7 @@ export function readVideo(id: string, root = process.cwd()): Video | null {
   }
 }
 
-function writeVideo(v: Video, root: string) {
+export function writeVideo(v: Video, root: string) {
   fs.writeFileSync(videoFile(v.id, root), JSON.stringify(v, null, 2));
 }
 
