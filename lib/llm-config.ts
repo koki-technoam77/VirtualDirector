@@ -1,5 +1,5 @@
 export const LLM_BASE_URL = "https://api.openai.com/v1";
-// A human sets the exact ids after listing /v1/models with the real key.
-export const LLM_MODEL = "shisa-ai/shisa-v2.1-llama3.3-70b";
+// Ids confirmed against /v1/models with the real key on 2026-12-05.
+export const LLM_MODEL = "gpt-5.5";
 export const TRANSCRIPTION_MODEL = "whisper-1";
 export const LLM_TIMEOUT_MS = 60_000;
