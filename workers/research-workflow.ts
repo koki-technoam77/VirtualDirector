@@ -1,6 +1,6 @@
 import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type WorkflowStepConfig } from "cloudflare:workers";
 
-import { createDb } from "../app/lib/db.server";
+import { createDb, type Db } from "../app/lib/db.server";
 import { createGemini } from "../app/lib/gemini.server";
 import { proposeVideos } from "../app/lib/research/propose";
 import { getRubric } from "../app/lib/research/rubric";
@@ -91,5 +91,20 @@ export class ResearchWorkflow extends WorkflowEntrypoint<Env, ResearchParams> {
 class MissingKey extends Error {
   constructor() {
     super("GEMINI_API_KEY is not set");
+  }
+}
+
+// 調査の流れを始める。始められなければ、画面がずっと待ち続けないよう失敗として記録する。
+export async function startResearch(
+  workflow: Workflow<ResearchParams>,
+  db: Db,
+  params: ResearchParams,
+  instanceId: string,
+): Promise<void> {
+  try {
+    await workflow.create({ id: instanceId, params });
+  } catch (e) {
+    console.error(`research ${params.projectId} could not start:`, e);
+    await db.markFailed(params.projectId, "調査を始められませんでした。");
   }
 }
