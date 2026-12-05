@@ -36,6 +36,7 @@ export type PublishedShort = { videoId: string; short: Short };
 
 export const MAX_SHORTS = 3;
 export const MAX_SHORT_SECONDS = 60;
+export const MIN_SHORT_SECONDS = 20;
 export const MAX_HOOK_CHARS = 28;
 export const SHORT_ID = /^s[1-9]$/;
 export const BAD_SHORTS =
@@ -116,7 +117,7 @@ export function buildShortMessages(segments: Segment[], opts?: PlanOptions): Cha
           : '"music" is always null. ') +
         `"hook" is a short on-screen title of at most ${MAX_HOOK_CHARS} characters (not something the expert said). ` +
         `"emphasis" lists up to ${MAX_EMPHASIS} words to highlight, copied exactly from the kept segments. ` +
-        `Each short must add up to at most ${planTarget(opts)} seconds, and a segment may be used by one short only. ` +
+        `Each short must add up to at least ${MIN_SHORT_SECONDS} and at most ${planTarget(opts)} seconds, and a segment may be used by one short only. ` +
         "Use only segment numbers from the transcript. Set caution only when a kept segment may be a " +
         "publishing problem (promise of results, comparison with other clinics, a patient's story).",
     },
@@ -231,11 +232,40 @@ export function shortViews(plan: ShortPlan, segments: Segment[]): ShortView[] {
   });
 }
 
+// Length of the finished short: the timeline after silence trimming (the same one rendering uses).
+type SecondsFn = (s: Short) => number;
+function finishedSeconds(segments: Segment[], silences: TimeRange[]): SecondsFn {
+  return (s) => {
+    const chosen = s.keep.flatMap((k) => segments.filter((g) => g.index === k.segmentIndex));
+    return buildTimeline(chosen, (g) => keepRanges(g, silences)).totalFrames / OUTPUT_FPS;
+  };
+}
+// Exactly the minimum is accepted.
+const isTooShort = (s: Short, secondsOf: SecondsFn) => secondsOf(s) < MIN_SHORT_SECONDS;
+
+function shortRetryMessage(plan: ShortPlan, secondsOf: SecondsFn): string {
+  const short = plan.shorts
+    .map((s, i) => (isTooShort(s, secondsOf) ? `short ${i + 1} (${formatSeconds(secondsOf(s))} seconds)` : ""))
+    .filter(Boolean)
+    .join(", ");
+  return (
+    `These shorts are under ${MIN_SHORT_SECONDS} seconds: ${short}. Extend each with more segments or merge topics ` +
+    `so every short is between ${MIN_SHORT_SECONDS} and ${MAX_SHORT_SECONDS} seconds. Reply with the full JSON object again.`
+  );
+}
+
+// Removes shorts under the minimum and renumbers the rest.
+function dropShortOnes(plan: ShortPlan, secondsOf: SecondsFn): ShortPlan {
+  const kept = plan.shorts.filter((s) => !isTooShort(s, secondsOf));
+  return { shorts: kept.map((s, i) => ({ ...s, id: `s${i + 1}` })) };
+}
+
 export async function proposeShorts(
   id: string,
   chat: ChatFn,
   root = process.cwd(),
   opts?: PlanOptions,
+  detect: (source: string) => Promise<TimeRange[]> = detectSilences,
 ): Promise<Result> {
   const video = readVideo(id, root);
   if (!video) return { ok: false, error: "Video not found." };
@@ -255,6 +285,30 @@ export async function proposeShorts(
   }
   const parsed = parseShortPlan(raw, segments, planOpts);
   if ("error" in parsed) return { ok: false, error: parsed.error };
+  // Length is measured on the timeline after silence trimming. If the analysis is unavailable
+  // (no recording, or it fails), whole segments are measured, as rendering would use them.
+  const source = findSource(id, root);
+  const silences = source ? await detect(source).catch(() => []) : [];
+  const secondsOf = finishedSeconds(segments, silences);
+  // A short under the minimum is not produced as proposed: ask once to extend it or merge topics,
+  // then drop what is still too short.
+  if (parsed.plan.shorts.some((s) => isTooShort(s, secondsOf))) {
+    const messages: ChatMessage[] = [
+      ...buildShortMessages(segments, planOpts),
+      { role: "assistant", content: raw },
+      { role: "user", content: shortRetryMessage(parsed.plan, secondsOf) },
+    ];
+    try {
+      const again = parseShortPlan(await chat(messages), segments, planOpts);
+      if (!("error" in again)) parsed.plan = again.plan;
+    } catch {
+      // keep the first plan; its short ones are dropped below
+    }
+  }
+  parsed.plan = dropShortOnes(parsed.plan, secondsOf);
+  if (parsed.plan.shorts.length === 0) {
+    return { ok: false, error: `No short reached ${MIN_SHORT_SECONDS} seconds. Nothing was saved. Please ask again.` };
+  }
   // The old plan is replaced as a whole: its made files and subtitles go with it.
   for (const s of existing?.shorts ?? []) removeMade(id, s.id, root);
   writeShortPlan(id, parsed.plan, root);

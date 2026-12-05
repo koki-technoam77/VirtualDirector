@@ -19,16 +19,99 @@ export const TELOP_FPS = 30;
 export const TELOP_WIDTH = 1080;
 export const TELOP_HEIGHT = 1920;
 
-// A telop page is at most two lines. Width is counted in half-em units:
-// a wide (CJK) character is 2 units, anything else 1. 20 units per line, 2 lines.
-const UNITS_PER_LINE = 20;
+// A telop page is at most two lines. Width is counted in fifth-em units: a wide (CJK) character
+// is 1 em (5 units), anything else 0.6 em (3 units; bold Latin is wider than half an em).
+// The line budget is derived from the layout (width minus side margins, over the font size).
+// The values are repeated from remotion/theme.ts because this file has no imports; a test checks they match.
+export const TELOP_LAYOUT = { sideMargin: 96, fontSize: 72, safety: 0.9 };
+const WIDE_UNITS = 5;
+const NARROW_UNITS = 3;
 const LINES_PER_PAGE = 2;
+const UNITS_PER_LINE = Math.floor(
+  ((TELOP_WIDTH - 2 * TELOP_LAYOUT.sideMargin) / TELOP_LAYOUT.fontSize) * WIDE_UNITS * TELOP_LAYOUT.safety,
+);
 export const MAX_UNITS_PER_PAGE = UNITS_PER_LINE * LINES_PER_PAGE;
+// Text without spaces cannot break between words and phrase-aware wrapping can leave a line short,
+// so a page of such text holds at most this many wide characters.
+export const MAX_CHARS_NO_SPACE = 20;
 const WIDE_CHAR = /[ᄀ-ᅟ⺀-鿿가-힯豈-﫿＀-｠￠-￦]/;
 const MS_PER_SECOND = 1000;
 
-const unitsOf = (ch: string) => (WIDE_CHAR.test(ch) ? 2 : 1);
+// Bold capitals are wider than lowercase letters; M and W are close to a full em.
+const CAPITAL_UNITS = 4;
+const EXTRA_WIDE_UNITS = 5;
+const unitsOf = (ch: string) => {
+  if (WIDE_CHAR.test(ch)) return WIDE_UNITS;
+  if (/[MW]/.test(ch)) return EXTRA_WIDE_UNITS;
+  if (/[A-Z]/.test(ch)) return CAPITAL_UNITS;
+  return NARROW_UNITS;
+};
+const pageUnits = (t: string) => Array.from(t).reduce((n, ch) => n + unitsOf(ch), 0);
 const BREAK_AFTER = /[\s、，,;；:：]/;
+
+// Number of lines a text needs when wrapped greedily at spaces into lines of UNITS_PER_LINE.
+// A word wider than a line is broken only between whole characters, filling each line.
+export function lineCount(text: string): number {
+  let lines = 1;
+  let cur = 0;
+  for (const m of text.trim().matchAll(/\S+/g)) {
+    const word = m[0];
+    const w = pageUnits(word);
+    if (cur === 0 && w <= UNITS_PER_LINE) {
+      cur = w;
+      continue;
+    }
+    if (cur > 0 && cur + NARROW_UNITS + w <= UNITS_PER_LINE) {
+      cur += NARROW_UNITS + w;
+      continue;
+    }
+    if (w <= UNITS_PER_LINE) {
+      lines += 1;
+      cur = w;
+      continue;
+    }
+    // Word wider than a line: it starts on a fresh line (as in browsers), then breaks between characters.
+    if (cur > 0) {
+      lines += 1;
+      cur = 0;
+    }
+    for (const ch of Array.from(word)) {
+      const u = unitsOf(ch);
+      if (cur + u > UNITS_PER_LINE && cur > 0) {
+        lines += 1;
+        cur = 0;
+      }
+      cur += u;
+    }
+  }
+  return lines;
+}
+
+// A page fits when its total width is within budget and it wraps into at most two lines.
+// The budget is decided per page: a page without spaces cannot break between words, so it is
+// held to MAX_CHARS_NO_SPACE wide characters, whatever the rest of the segment looks like.
+export function fitsPage(text: string, maxUnits = MAX_UNITS_PER_PAGE): boolean {
+  const t = text.trim();
+  const spaced = /\s/.test(t);
+  const budget = spaced ? maxUnits : Math.min(maxUnits, MAX_CHARS_NO_SPACE * WIDE_UNITS);
+  if (!spaced && Array.from(t).length > MAX_CHARS_NO_SPACE) return false;
+  return pageUnits(t) <= budget && lineCount(text) <= LINES_PER_PAGE;
+}
+
+// Phrase-aware cut points (indexes into the code point array). Segmenter word boundaries are
+// used, and a cut is "good" only when the next character cannot start a phrase on its own
+// (hiragana, prolonged mark, closing punctuation), so から or ましょう stays with what precedes it.
+const NO_BREAK_BEFORE = /[぀-ゟー、。，．！？」』）]/;
+function wordBoundaries(chars: string[]): Set<number> {
+  const out = new Set<number>();
+  if (typeof Intl === "undefined" || typeof Intl.Segmenter !== "function") return out;
+  let at = 0;
+  for (const seg of new Intl.Segmenter("ja", { granularity: "word" }).segment(chars.join(""))) {
+    at += Array.from(seg.segment).length;
+    out.add(at);
+  }
+  return out;
+}
 
 function splitSentences(text: string): string[] {
   const parts = text.match(/[\s\S]+?(?:[。！？!?]+|\.(?=\s|$)|$)\s*/g) ?? [];
@@ -39,24 +122,40 @@ function splitSentences(text: string): string[] {
 function chunkByWidth(sentence: string, maxUnits: number): string[] {
   const chars = Array.from(sentence);
   const out: string[] = [];
+  const bounds = wordBoundaries(chars);
+  const good = (i: number) => bounds.has(i) && i < chars.length && !NO_BREAK_BEFORE.test(chars[i]);
+  // Largest cut in (lo, hi] accepted by `ok`, or -1.
+  const lastCut = (lo: number, hi: number, ok: (i: number) => boolean) => {
+    for (let i = hi; i > lo; i -= 1) if (ok(i)) return i;
+    return -1;
+  };
+  const particleAt = (i: number) => {
+    let j = i + 1;
+    while (j < chars.length && !bounds.has(j)) j += 1;
+    return /^[぀-ゟー]{1,2}$/.test(chars.slice(i, j).join(""));
+  };
   let start = 0;
   while (start < chars.length) {
-    let units = 0;
     let end = start;
     let lastBreak = -1;
-    while (end < chars.length && units + unitsOf(chars[end]) <= maxUnits) {
-      units += unitsOf(chars[end]);
+    while (end < chars.length && fitsPage(chars.slice(start, end + 1).join(""), maxUnits)) {
       end += 1;
       if (BREAK_AFTER.test(chars[end - 1])) lastBreak = end;
     }
-    let cut = end < chars.length && lastBreak > start ? lastBreak : Math.max(end, start + 1);
-    // Do not leave only punctuation for the next page: take the last word (or char) along with it.
+    let cut = end;
+    if (end < chars.length) {
+      const phrase = lastCut(start, end, good);
+      // A boundary that leaves a short hiragana word (a particle such as から) alone at the start of the next page is a last resort.
+      const soft = lastCut(start, end, (i) => bounds.has(i) && !particleAt(i));
+      const word = lastCut(start, end, (i) => bounds.has(i));
+      cut = [lastBreak, phrase, soft, word].find((c) => c > start) ?? Math.max(end, start + 1);
+    }
+    // Do not leave only punctuation for the next page: take the last word (or phrase) along with it.
     const orphan = cut < chars.length && !chars.slice(cut).some((ch) => KEY_CHAR.test(ch));
     if (orphan) {
-      let back = cut - 1;
-      while (back > start && !BREAK_AFTER.test(chars[back - 1])) back -= 1;
-      if (back <= start) back = cut - 1;
-      if (back > start) cut = back;
+      const back = lastCut(start, cut - 1, (i) => BREAK_AFTER.test(chars[i - 1]) || good(i));
+      const word = lastCut(start, cut - 1, (i) => bounds.has(i));
+      cut = [back, word].find((c) => c > start) ?? Math.max(cut - 1, start + 1);
     }
     // Nothing is trimmed here: joining the pages gives the sentence back exactly.
     out.push(chars.slice(start, cut).join(""));
@@ -72,7 +171,6 @@ const keyChars = (t: string) => Array.from(t).filter((ch) => KEY_CHAR.test(ch));
 // the previous page (or the next one when it is first).
 // When the joined text would be wider than a page, it is cut again by width.
 function mergeEmptyPages(pages: string[], maxUnits: number): string[] {
-  const widthOf = (t: string) => Array.from(t).reduce((n, ch) => n + unitsOf(ch), 0);
   const out: string[] = [];
   let carry = "";
   for (const p of pages) {
@@ -82,12 +180,12 @@ function mergeEmptyPages(pages: string[], maxUnits: number): string[] {
         continue;
       }
       const joined = out[out.length - 1] + p;
-      if (widthOf(joined) <= maxUnits) out[out.length - 1] = joined;
+      if (fitsPage(joined, maxUnits)) out[out.length - 1] = joined;
       else out.splice(-1, 1, ...chunkByWidth(joined, maxUnits));
       continue;
     }
     const joined = carry + p;
-    out.push(...(widthOf(joined) <= maxUnits ? [joined] : chunkByWidth(joined, maxUnits)));
+    out.push(...(fitsPage(joined, maxUnits) ? [joined] : chunkByWidth(joined, maxUnits)));
     carry = "";
   }
   return out;
@@ -258,12 +356,31 @@ export function captionWindows(captions: Caption[], fps: number, totalFrames: nu
   // Merge short pages into a neighbour of the same range.
   for (let i = 0; i < pages.length; ) {
     const p = pages[i];
-    const near = [pages[i - 1], pages[i + 1]].find((n) => n && n.clip === p.clip);
-    if (p.to - p.from >= MIN_PAGE_FRAMES || !near) {
+    const prevPage = pages[i - 1];
+    const nextPage = pages[i + 1];
+    const sameClipPrev = prevPage && prevPage.clip === p.clip ? prevPage : undefined;
+    const sameClipNext = nextPage && nextPage.clip === p.clip ? nextPage : undefined;
+    if (p.to - p.from >= MIN_PAGE_FRAMES || (!sameClipPrev && !sameClipNext)) {
       i += 1;
       continue;
     }
-    const before = near === pages[i - 1];
+    const near =
+      (sameClipPrev && fitsPage(sameClipPrev.text + p.text) ? sameClipPrev : undefined) ??
+      (sameClipNext && fitsPage(p.text + sameClipNext.text) ? sameClipNext : undefined);
+    if (!near) {
+      // Text cannot be merged without a third line: borrow frames from a neighbour instead.
+      const need = MIN_PAGE_FRAMES - (p.to - p.from);
+      if (sameClipPrev && sameClipPrev.to - sameClipPrev.from - need >= MIN_PAGE_FRAMES) {
+        p.from = p.to - MIN_PAGE_FRAMES;
+        sameClipPrev.to = Math.min(sameClipPrev.to, p.from);
+      } else if (sameClipNext && sameClipNext.to - sameClipNext.from - need >= MIN_PAGE_FRAMES) {
+        p.to = p.from + MIN_PAGE_FRAMES;
+        sameClipNext.from = Math.max(sameClipNext.from, p.to);
+      }
+      i += 1;
+      continue;
+    }
+    const before = near === sameClipPrev;
     near.text = before ? near.text + p.text : p.text + near.text;
     near.spans = near.spans && p.spans ? (before ? [...near.spans, ...p.spans] : [...p.spans, ...near.spans]) : undefined;
     near.from = Math.min(near.from, p.from);

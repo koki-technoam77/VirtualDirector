@@ -1,0 +1,5 @@
+# Holdout 017-japanese-quality
+
+1. **Given** an `x-terms` header that is not valid URL-encoding (for example a lone `%`) or contains duplicate and padded entries ("更年期, 更年期 ,,"), **when** the upload API reads it, **then** the request does not crash or return a server error; malformed input is ignored or used as plain text, duplicates and blanks are dropped, and the job is still created.
+2. **Given** a Japanese term list whose total is exactly 200 characters, and another with a term that would cross character 200, **when** the hint is built, **then** the first is kept whole, the second drops that whole term (no word is cut in half, no more than 200 characters), and the title is never lost to the terms.
+3. **Given** a long Japanese sentence of about 60 characters with no spaces or punctuation, and a mixed Japanese/English sentence, **when** it is split into telop pages, **then** every page is within the per-page character budget for two lines, and joining the pages gives back the original text with no word dropped (leading and trailing whitespace of a page may be trimmed).

@@ -5,6 +5,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { extractAudio } from "@/lib/media";
 import { transcribeAudio } from "@/lib/asr";
+import { buildVocabularyHint } from "@/lib/vocab";
 import { attachWords, parseAsrWords } from "@/lib/asr-parse";
 
 import {
@@ -152,14 +153,18 @@ export async function createVideoFromStream(
 }
 
 // Transcribes the already-uploaded recording. A failure is stored on the video; the recording is kept.
-export async function transcribeVideo(id: string, root = process.cwd()): Promise<{ ok: boolean; error?: string }> {
+export async function transcribeVideo(
+  id: string,
+  root = process.cwd(),
+  terms: string[] = [],
+): Promise<{ ok: boolean; error?: string }> {
   const video = readVideo(id, root);
   const source = findSource(id, root);
   if (!video || !source) return { ok: false, error: "The recording could not be found." };
   const audio = path.join(videoDir(id, root), "audio.mp3");
   try {
     await extractAudio(source, audio);
-    const raw = await transcribeAudio(audio);
+    const raw = await transcribeAudio(audio, buildVocabularyHint(video.title, terms));
     const words = raw.words ?? [];
     // No speech only when the whole transcript is blank; otherwise keep every row.
     const hasSpeech = raw.some((s) => s.text.trim() !== "");

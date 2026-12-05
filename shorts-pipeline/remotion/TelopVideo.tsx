@@ -56,6 +56,8 @@ const Telop = ({ text, emphasis, spans, offset }: { text: string; emphasis: stri
           width: "100%",
           padding: `0 ${theme.sideMargin}px ${theme.bottomMargin}px`,
           fontSize: theme.telopFontSize,
+          wordBreak: theme.telopWordBreak as CSSProperties["wordBreak"],
+          textWrap: theme.telopTextWrap,
           opacity,
           transform: `scale(${scale})`,
           transformOrigin: "50% 100%",

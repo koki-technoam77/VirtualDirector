@@ -6,6 +6,7 @@ import { probeDuration } from "@/lib/media";
 import type { ChatFn } from "@/lib/cutplan";
 import {
   MAX_SHORT_SECONDS,
+  MIN_SHORT_SECONDS,
   proposeShorts,
   readShortSeconds,
   readShortPlan,
@@ -45,12 +46,13 @@ export type PipelineOutcome =
 
 // Every slow or external step is injectable so tests never touch the network, ffmpeg or Remotion.
 export type PipelineDeps = {
-  transcribe: (id: string, root: string) => Promise<{ ok: boolean; error?: string }>;
+  transcribe: (id: string, root: string, terms?: string[]) => Promise<{ ok: boolean; error?: string }>;
   chat: ChatFn;
   render: (id: string, shortId: string, root: string) => Promise<Result>;
   probe: (sourcePath: string) => Promise<number>;
 };
 export type PipelineOptions = PlanOptions & {
+  terms?: string[]; // important words added to the speech-to-text vocabulary hint
   music?: boolean; // false: render every short without music
   effects?: boolean; // false: render every short without pop, whoosh and ding
   // Switches for single shorts by short id; they win over the global switches above.
@@ -125,6 +127,8 @@ function collectResult(id: string, sourceSeconds: number, root: string): Pipelin
     // The length is the finished timeline's (after silence trimming); never a planned estimate.
     const seconds = readShortSeconds(id, s.id, root);
     if (seconds === null) return { error: `Short ${s.id} has no recorded length.` };
+    // Silence trimming can shorten a short below the minimum: it is not delivered then.
+    if (seconds < MIN_SHORT_SECONDS) continue;
     shorts.push({
       id: s.id,
       hook: s.hook,
@@ -136,6 +140,7 @@ function collectResult(id: string, sourceSeconds: number, root: string): Pipelin
       cautions: s.keep.flatMap((k) => (k.caution ? [k.caution] : [])),
     });
   }
+  if (shorts.length === 0) return { error: `No short reached ${MIN_SHORT_SECONDS} seconds.` };
   return { id, sourceSeconds, shorts };
 }
 
@@ -157,7 +162,7 @@ export async function runPipeline(id: string, options: PipelineOptions = {}): Pr
   try {
     fs.rmSync(resultFile(id, root), { force: true });
     enter(STEP_TRANSCRIBE);
-    const heard = await deps.transcribe(id, root);
+    const heard = await deps.transcribe(id, root, options.terms ?? []);
     if (!heard.ok) return fail(heard.error ?? "Transcription failed.");
     if (!readSegments(id, root)?.length) return fail(NO_SPEECH_MESSAGE);
     const source = findSource(id, root);

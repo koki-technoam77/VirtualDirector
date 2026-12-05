@@ -1,7 +1,8 @@
 import fs from "node:fs";
 import { makeShortsFromFile, type PipelineOptions, type PipelineOutcome } from "@/lib/pipeline";
+import { splitTerms } from "@/lib/vocab";
 
-export const USAGE = "Usage: npm run shorts -- <path-to-recording> [--max 3] [--target 60] [--no-music] [--no-effects] [--no-music-for s2,s3] [--no-effects-for s1]";
+export const USAGE = "Usage: npm run shorts -- <path-to-recording> [--max 3] [--target 60] [--terms a,b] [--no-music] [--no-effects] [--no-music-for s2,s3] [--no-effects-for s1]";
 export const NO_KEY =
   "LLM_API_KEY is not set. Store the key in the macOS keychain: security add-generic-password -s c0mpiled15-llm -a openai -w";
 
@@ -9,6 +10,7 @@ export type CliArgs = {
   file: string;
   max?: number;
   target?: number;
+  terms?: string[];
   music?: boolean;
   effects?: boolean;
   perShort?: NonNullable<PipelineOptions["perShort"]>;
@@ -42,6 +44,8 @@ export function parseCliArgs(argv: string[]): CliArgs | { error: string } {
       const n = positive(argv[++i]);
       if (n === null) return { error: `${a} needs a positive number. ${USAGE}` };
       out[a === "--max" ? "max" : "target"] = n;
+    } else if (a === "--terms") {
+      out.terms = splitTerms(argv[++i]);
     } else if (a === "--no-music") {
       out.music = false;
     } else if (a === "--no-effects") {
@@ -77,6 +81,7 @@ export async function runCli(argv: string[], print: (line: string) => void, deps
   const outcome = await (deps.run ?? makeShortsFromFile)(args.file, {
     max: args.max,
     target: args.target,
+    terms: args.terms,
     music: args.music,
     effects: args.effects,
     perShort: args.perShort,
