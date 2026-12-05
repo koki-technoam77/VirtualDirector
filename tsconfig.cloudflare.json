@@ -11,6 +11,7 @@
     "container/src/ffmpeg-args.ts",
     "container/src/prep-parse.ts",
     "container/src/redact.ts",
+    "container/src/deadline.ts",
     "worker-configuration.d.ts"
   ],
   "compilerOptions": {

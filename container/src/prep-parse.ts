@@ -1,3 +1,4 @@
+import { NETWORK_TIMEOUT_MICROS } from "./deadline";
 import { SILENCE_MIN_SECONDS, SILENCE_NOISE_DB } from "../../app/lib/factory/timeline";
 import type { Silence } from "../../app/lib/types";
 
@@ -51,7 +52,7 @@ export function parseSilences(stderr: string, durationSec: number): Silence[] {
 export function buildPrepArgs(sourceUrl: string, proxyPath: string, audioPath: string): string[] {
   return [
     "-y", "-hide_banner", "-nostats", "-loglevel", "info",
-    "-i", sourceUrl,
+    "-rw_timeout", NETWORK_TIMEOUT_MICROS, "-i", sourceUrl,
     "-map", "0:v:0", "-map", "0:a:0?",
     "-vf", `scale=-2:${PROXY_HEIGHT},format=yuv420p`,
     "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",

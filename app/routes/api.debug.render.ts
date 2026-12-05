@@ -15,6 +15,7 @@ type Body = {
   recipe?: Recipe;
   sourceWidth?: number;
   sourceHeight?: number;
+  sourceUrlOverride?: string; // lets a check point the source at a stalled local server
 };
 
 export async function action({ request }: Route.ActionArgs) {
@@ -32,7 +33,7 @@ export async function action({ request }: Route.ActionArgs) {
 
   if (body.action === "prep") {
     const result = await stub.prep({
-      sourceUrl: url(keys.source(body.projectId, body.takeId)),
+      sourceUrl: body.sourceUrlOverride ?? url(keys.source(body.projectId, body.takeId)),
       proxyUrl: url(keys.proxy(body.projectId, body.takeId)),
       audioUrl: url(keys.audio(body.projectId, body.takeId)),
     });
@@ -42,7 +43,7 @@ export async function action({ request }: Route.ActionArgs) {
   if (body.action === "render" && body.recipe && body.sourceWidth && body.sourceHeight) {
     const outputKey = keys.clip(body.projectId, body.recipe.clip, body.recipe.version);
     const result = await stub.render({
-      sourceUrl: url(keys.source(body.projectId, body.takeId)),
+      sourceUrl: body.sourceUrlOverride ?? url(keys.source(body.projectId, body.takeId)),
       outputUrl: url(outputKey),
       recipe: body.recipe,
       sourceWidth: body.sourceWidth,

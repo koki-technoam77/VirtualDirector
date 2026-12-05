@@ -2,8 +2,12 @@ import { spawn } from "node:child_process";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { NETWORK_TIMEOUT_MICROS, jobTimeoutMs, makeDeadline } from "./deadline";
 import { MAX_SOURCE_SECONDS, buildPrepArgs, parseProbe, parseSilences, type PrepJob, type PrepResult } from "./prep-parse";
 import { redactUrls } from "./redact";
+
+// Normally overridden by the Durable Object (a little under its own deadline).
+const DEFAULT_TIMEOUT_MS = 9 * 60 * 1000;
 
 async function readStdin(): Promise<string> {
   const chunks: Buffer[] = [];
@@ -12,9 +16,11 @@ async function readStdin(): Promise<string> {
 }
 
 // Runs a command; resolves with stdout and the tail of stderr. Silence lines are kept from the whole of stderr.
-function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: string; silenceLines: string }> {
+function run(cmd: string, args: string[], timeoutMs: number): Promise<{ stdout: string; stderr: string; silenceLines: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, { stdio: ["ignore", "pipe", "pipe"] });
+    let timedOut = false;
+    const timer = setTimeout(() => { timedOut = true; child.kill("SIGKILL"); }, timeoutMs);
     let stdout = "";
     let stderr = "";
     let silenceLines = "";
@@ -27,8 +33,10 @@ function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: str
       pending = lines.pop() ?? "";
       for (const line of lines) if (line.includes("silence_")) silenceLines += line + "\n";
     });
-    child.on("error", reject);
+    child.on("error", (e) => { clearTimeout(timer); reject(e); });
     child.on("close", (code) => {
+      clearTimeout(timer);
+      if (timedOut) return reject(new Error("timeout"));
       if (pending.includes("silence_")) silenceLines += pending + "\n";
       if (code === 0) resolve({ stdout, stderr, silenceLines });
       else reject(new Error(`${cmd} exited with ${code}: ${stderr}`));
@@ -36,18 +44,19 @@ function run(cmd: string, args: string[]): Promise<{ stdout: string; stderr: str
   });
 }
 
-async function put(url: string, path: string, contentType: string): Promise<void> {
+async function put(url: string, path: string, contentType: string, timeoutMs: number): Promise<void> {
   const body = await readFile(path);
-  const res = await fetch(url, { method: "PUT", headers: { "content-type": contentType }, body });
+  const res = await fetch(url, { method: "PUT", headers: { "content-type": contentType }, body, signal: AbortSignal.timeout(timeoutMs) });
   if (!res.ok) throw new Error(`upload failed: HTTP ${res.status}`);
 }
 
 async function prep(job: PrepJob): Promise<PrepResult> {
+  const deadline = makeDeadline(jobTimeoutMs(DEFAULT_TIMEOUT_MS, process.env));
   const probeOut = await run("ffprobe", [
-    "-v", "error", "-print_format", "json",
+    "-v", "error", "-rw_timeout", NETWORK_TIMEOUT_MICROS, "-print_format", "json",
     "-show_entries", "stream=codec_type,width,height:stream_tags=rotate:stream_side_data=rotation:format=duration",
     job.sourceUrl,
-  ]);
+  ], deadline.remaining());
   const probe = parseProbe(probeOut.stdout);
   if (probe.durationSec > MAX_SOURCE_SECONDS) return { ok: false, error: "too_long" };
 
@@ -55,9 +64,9 @@ async function prep(job: PrepJob): Promise<PrepResult> {
   try {
     const proxyPath = join(dir, "proxy.mp4");
     const audioPath = join(dir, "audio.m4a");
-    const { silenceLines } = await run("ffmpeg", buildPrepArgs(job.sourceUrl, proxyPath, audioPath));
-    await put(job.proxyUrl, proxyPath, "video/mp4");
-    await put(job.audioUrl, audioPath, "audio/mp4");
+    const { silenceLines } = await run("ffmpeg", buildPrepArgs(job.sourceUrl, proxyPath, audioPath), deadline.remaining());
+    await put(job.proxyUrl, proxyPath, "video/mp4", deadline.remaining());
+    await put(job.audioUrl, audioPath, "audio/mp4", deadline.remaining());
     return { ok: true, ...probe, silences: parseSilences(silenceLines, probe.durationSec) };
   } finally {
     await rm(dir, { recursive: true, force: true });

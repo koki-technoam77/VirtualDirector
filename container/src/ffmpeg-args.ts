@@ -1,3 +1,4 @@
+import { NETWORK_TIMEOUT_MICROS } from "./deadline";
 import type { Recipe, Segment } from "../../app/lib/types";
 
 export type RenderJob = { sourceUrl: string; outputUrl: string; recipe: Recipe; sourceWidth: number; sourceHeight: number };
@@ -29,7 +30,7 @@ function filterPath(p: string): string {
 export function buildFfmpegArgs(job: RenderJob, assPath: string, outPath: string, fontsDir?: string): string[] {
   const segs = job.recipe.segments;
   const args = ["-y", "-hide_banner", "-loglevel", "error"];
-  for (const s of segs) args.push("-ss", String(s.start), "-to", String(s.end), "-i", job.sourceUrl);
+  for (const s of segs) args.push("-rw_timeout", NETWORK_TIMEOUT_MICROS, "-ss", String(s.start), "-to", String(s.end), "-i", job.sourceUrl);
 
   const crop = cropFilter(job);
   const parts: string[] = [];

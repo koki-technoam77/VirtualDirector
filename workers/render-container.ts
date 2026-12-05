@@ -2,6 +2,7 @@ import { DurableObject } from "cloudflare:workers";
 import type { RenderJob, RenderResult } from "../container/src/ffmpeg-args";
 import type { PrepJob, PrepResult } from "../container/src/prep-parse";
 import { redactUrls } from "../container/src/redact";
+import { PREP_DEADLINE_MS, RENDER_DEADLINE_MS, runScript } from "./run-script";
 
 export type { PrepJob, PrepResult, RenderJob, RenderResult };
 
@@ -19,12 +20,30 @@ export class RenderContainer extends DurableObject<Env> {
     }
   }
 
-  prep(job: PrepJob): Promise<PrepResult> {
-    return this.runScript<PrepResult>("/app/prep.mjs", job);
+  async prep(job: PrepJob): Promise<PrepResult> {
+    return this.run<PrepResult>("/app/prep.mjs", job, this.deadline("PREP_DEADLINE_MS", PREP_DEADLINE_MS));
   }
 
-  render(job: RenderJob): Promise<RenderResult> {
-    return this.runScript<RenderResult>("/app/render.mjs", job);
+  async render(job: RenderJob): Promise<RenderResult> {
+    return this.run<RenderResult>("/app/render.mjs", job, this.deadline("RENDER_DEADLINE_MS", RENDER_DEADLINE_MS));
+  }
+
+  // Local verification can shorten a deadline through .dev.vars, only while DEBUG_ROUTES=1.
+  private deadline(name: "PREP_DEADLINE_MS" | "RENDER_DEADLINE_MS", fallback: number): number {
+    const e = this.env as unknown as Record<string, string | undefined>;
+    const n = Number(e[name]);
+    return e.DEBUG_ROUTES === "1" && Number.isFinite(n) && n > 0 ? n : fallback;
+  }
+
+  // exec() waits for a starting container (docs), so no separate readiness poll. Raw errors are never returned or logged.
+  private async run<T extends { ok: boolean }>(script: string, job: unknown, deadlineMs: number): Promise<T> {
+    try {
+      return await runScript<T>(await this.ensureRunning(), script, job, deadlineMs);
+    } catch (e) {
+      const error = redactUrls(e instanceof Error ? e.message : String(e));
+      console.error("render container start failed:", error);
+      return { ok: false, error } as unknown as T;
+    }
   }
 
   private async ensureRunning() {
@@ -39,30 +58,5 @@ export class RenderContainer extends DurableObject<Env> {
     }
     await container.setInactivityTimeout(INACTIVITY_TIMEOUT_MS);
     return container;
-  }
-
-  // Never return or log raw errors: ffmpeg echoes input URLs, and signed URLs must not be stored.
-  private async runScript<T extends { ok: boolean }>(script: string, job: unknown): Promise<T> {
-    try {
-      const container = await this.ensureRunning();
-      const stdin = new ReadableStream<Uint8Array>({
-        start(controller) {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify(job)));
-          controller.close();
-        },
-      });
-      const proc = await container.exec(["node", script], { stdin, stderr: "ignore" });
-      const out = await proc.output();
-      const lastLine = new TextDecoder().decode(out.stdout).trim().split("\n").pop() ?? "";
-      try {
-        return JSON.parse(lastLine) as T;
-      } catch {
-        return { ok: false, error: redactUrls(`${script} exited with ${out.exitCode} and printed no result`) } as unknown as T;
-      }
-    } catch (e) {
-      const error = redactUrls(e instanceof Error ? e.message : String(e));
-      console.error("render container call failed:", error);
-      return { ok: false, error } as unknown as T;
-    }
   }
 }
