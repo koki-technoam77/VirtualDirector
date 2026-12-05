@@ -190,7 +190,7 @@ export default function Home() {
               <Eyebrow>はじめる</Eyebrow>
               <h2 className={h2Class}>URLを入れて、始めましょう</h2>
               <p className="mt-6 max-w-md leading-8 text-stone-700">
-                サイトのURLと合言葉を入れてください。いまは試作中のため、始められるのは合言葉をご存じの方だけです。
+                サイトのURLを入れてください。いまは試作中のため、うまく動かないことがあります。
               </p>
             </div>
             <StartForm />
@@ -222,12 +222,6 @@ function StartForm() {
           サイトのURL
         </label>
         <input id="intake-url" name="url" type="url" required autoComplete="url" placeholder="https://" className={fieldClass} />
-      </div>
-      <div className="mt-6">
-        <label htmlFor="intake-passcode" className="text-sm font-bold">
-          合言葉
-        </label>
-        <input id="intake-passcode" name="passcode" type="password" required autoComplete="off" className={fieldClass} />
       </div>
       <button
         type="submit"
