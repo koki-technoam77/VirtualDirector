@@ -278,3 +278,6 @@ out. Do not add or polish editor-desk UI. Existing desk pages may stay as they a
   phrase such as から. The two-line limit still holds: the per-page character budget for
   text without spaces is a named constant sized for two lines at the theme font size.
 - The 20 to 60 second rule above is implemented in this request if it is not yet enforced.
+- Ruling (after request 017 failed review three times): a caption page shorter than 3 frames
+  that cannot be merged with a neighbour inside the character budget is allowed to stay as it
+  is. No words may be dropped to avoid it. This can never be a blocking finding.

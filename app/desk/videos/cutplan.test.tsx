@@ -38,7 +38,7 @@ function setup(withTranscript = true) {
       JSON.stringify({ segments: [
         { index: 1, start: 0, end: 10, text: "Hello &amp; welcome." },
         { index: 2, start: 10, end: 25, text: "We guarantee results." },
-        { index: 3, start: 25, end: 30, text: "Filler." },
+        { index: 3, start: 25, end: 50, text: "Filler." },
       ] }),
     );
   }
@@ -70,7 +70,7 @@ describe("shorts desk pages", () => {
     expect(html.match(/AI proposal/g)).toHaveLength(2);
     expect(html).toContain("On-screen title (hook): Sleep better tonight");
     expect(html).toContain("Length: 25 seconds");
-    expect(html).toContain("Length: 5 seconds");
+    expect(html).toContain("Length: 25 seconds");
     expect(html).toContain("Reason: Warm opening");
     expect(html).toContain("Caution: Promises results");
     expect(html.match(/Caution:/g)).toHaveLength(1);
