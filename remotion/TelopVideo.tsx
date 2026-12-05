@@ -1,72 +1,91 @@
-import { AbsoluteFill, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from "remotion";
-import { captionWindows } from "../lib/telop";
+import type { CSSProperties } from "react";
+import {
+  AbsoluteFill,
+  interpolate,
+  OffthreadVideo,
+  Sequence,
+  spring,
+  staticFile,
+  useCurrentFrame,
+  useVideoConfig,
+} from "remotion";
+import { endCardWindow, hookWindow, progressAt, telopRuns, zoomAt } from "../lib/effects";
+import { captionWindows, type CaptionSpan } from "../lib/telop";
 import type { TelopProps } from "./Root";
+import { theme } from "./theme";
 
-const SIDE_MARGIN = 96;
-const BOTTOM_MARGIN = 280; // above the buttons phone apps draw over the bottom of a video
-const FONT_SIZE = 72;
-const LINE_HEIGHT = 1.3;
-const OUTLINE = 10;
-const FADE_FRAMES = 4;
-const HOOK_SECONDS = 2;
-const HOOK_FADE_FRAMES = 6;
-const HOOK_FONT_SIZE = 96;
-const HOOK_TOP = 360;
-const FONT_STACK =
-  '"Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic", Meiryo, "Helvetica Neue", Arial, sans-serif';
+const MS_PER_SECOND = 1000;
 
-const Telop = ({ text }: { text: string }) => {
+const outlined: CSSProperties = {
+  fontFamily: theme.fontStack,
+  fontWeight: theme.fontWeight,
+  lineHeight: theme.lineHeight,
+  color: theme.textColor,
+  WebkitTextStroke: `${theme.outlinePx}px ${theme.outlineColor}`,
+  paintOrder: "stroke fill",
+  overflowWrap: "anywhere",
+  textAlign: "center",
+};
+
+const Runs = ({ text, emphasis, spans, nowMs }: { text: string; emphasis: string[]; spans?: CaptionSpan[]; nowMs: number }) => (
+  <>
+    {telopRuns(text, emphasis, spans, nowMs).map((r, i) => (
+      <span key={i} style={r.accent ? { color: theme.accentColor } : undefined}>
+        {r.text}
+      </span>
+    ))}
+  </>
+);
+
+// One caption page. `offset` is the page's first frame on the whole timeline.
+const Telop = ({ text, emphasis, spans, offset }: { text: string; emphasis: string[]; spans?: CaptionSpan[]; offset: number }) => {
   const frame = useCurrentFrame(); // frame inside this Sequence
-  const opacity = interpolate(frame, [0, FADE_FRAMES], [0, 1], { extrapolateRight: "clamp" });
+  const { fps } = useVideoConfig();
+  const pop = spring({ frame, fps, durationInFrames: theme.telopPopFrames, config: { damping: 14 } });
+  const scale = interpolate(pop, [0, 1], [theme.telopPopFrom, 1]);
+  const opacity = interpolate(frame, [0, theme.telopPopFrames / 2], [0, 1], { extrapolateRight: "clamp" });
+  const nowMs = ((offset + frame) / fps) * MS_PER_SECOND;
   return (
     <AbsoluteFill style={{ justifyContent: "flex-end", alignItems: "center" }}>
       <div
         style={{
+          ...outlined,
           boxSizing: "border-box",
           width: "100%",
-          padding: `0 ${SIDE_MARGIN}px ${BOTTOM_MARGIN}px`,
-          textAlign: "center",
-          fontFamily: FONT_STACK,
-          fontWeight: 900,
-          fontSize: FONT_SIZE,
-          lineHeight: LINE_HEIGHT,
-          color: "#fff",
-          WebkitTextStroke: `${OUTLINE}px #111`,
-          paintOrder: "stroke fill",
-          overflowWrap: "anywhere",
+          padding: `0 ${theme.sideMargin}px ${theme.bottomMargin}px`,
+          fontSize: theme.telopFontSize,
           opacity,
+          transform: `scale(${scale})`,
+          transformOrigin: "50% 100%",
         }}
       >
-        {text}
+        <Runs text={text} emphasis={emphasis} spans={spans} nowMs={nowMs} />
       </div>
     </AbsoluteFill>
   );
 };
 
-// Hook title card: frame-based fade in and out over the first HOOK_SECONDS.
+// Hook title card: frame-based fade in and out.
 const HookCard = ({ text, frames }: { text: string; frames: number }) => {
   const frame = useCurrentFrame();
-  const fade = Math.min(HOOK_FADE_FRAMES, Math.floor(frames / 2));
-  const opacity = interpolate(frame, [0, fade, frames - fade, frames], [0, 1, 1, 0], {
-    extrapolateLeft: "clamp",
-    extrapolateRight: "clamp",
-  });
+  // Positions must be strictly increasing: fade < frames - fade. Very short cards skip the fade.
+  const fade = Math.min(theme.hookFadeFrames, Math.ceil(frames / 2) - 1);
+  const opacity =
+    fade < 1
+      ? 1
+      : interpolate(frame, [0, fade, frames - fade, frames], [0, 1, 1, 0], {
+          extrapolateLeft: "clamp",
+          extrapolateRight: "clamp",
+        });
   return (
     <AbsoluteFill style={{ justifyContent: "flex-start", alignItems: "center" }}>
       <div
         style={{
+          ...outlined,
           boxSizing: "border-box",
           width: "100%",
-          padding: `${HOOK_TOP}px ${SIDE_MARGIN}px 0`,
-          textAlign: "center",
-          fontFamily: FONT_STACK,
-          fontWeight: 900,
-          fontSize: HOOK_FONT_SIZE,
-          lineHeight: LINE_HEIGHT,
-          color: "#fff",
-          WebkitTextStroke: `${OUTLINE}px #111`,
-          paintOrder: "stroke fill",
-          overflowWrap: "anywhere",
+          padding: `${theme.hookTop}px ${theme.sideMargin}px 0`,
+          fontSize: theme.hookFontSize,
           opacity,
         }}
       >
@@ -76,18 +95,69 @@ const HookCard = ({ text, frames }: { text: string; frames: number }) => {
   );
 };
 
-export const TelopVideo = ({ videoFile, captions, durationInFrames, fps, hook }: TelopProps) => (
-  <AbsoluteFill style={{ backgroundColor: "#000" }}>
+const EndCard = ({ name, frames }: { name: string; frames: number }) => {
+  const frame = useCurrentFrame();
+  const fade = Math.max(1, Math.min(theme.endCardFadeFrames, frames));
+  const opacity = interpolate(frame, [0, fade], [0, 1], { extrapolateRight: "clamp" });
+  return (
+    <AbsoluteFill
+      style={{ justifyContent: "center", alignItems: "center", backgroundColor: theme.endCardBackdrop, opacity }}
+    >
+      <div style={{ ...outlined, padding: `0 ${theme.sideMargin}px`, fontSize: theme.endCardFontSize }}>{name}</div>
+    </AbsoluteFill>
+  );
+};
+
+const ProgressBar = ({ total }: { total: number }) => {
+  const frame = useCurrentFrame();
+  return (
+    <AbsoluteFill style={{ justifyContent: "flex-end" }}>
+      <div style={{ height: theme.progressBarHeight, width: "100%", backgroundColor: theme.progressBarTrack }}>
+        <div
+          style={{
+            height: "100%",
+            width: `${progressAt(frame, total) * 100}%`,
+            backgroundColor: theme.progressBarColor,
+          }}
+        />
+      </div>
+    </AbsoluteFill>
+  );
+};
+
+const Picture = ({ videoFile, scale }: { videoFile: string; scale: number }) => (
+  <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: "50% 50%" }}>
     <OffthreadVideo src={staticFile(videoFile)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
-    {captionWindows(captions, fps, durationInFrames).map((w, i) => (
-      <Sequence key={i} from={w.from} durationInFrames={w.duration} layout="none">
-        <Telop text={w.text.trim()} />
-      </Sequence>
-    ))}
-    {hook?.trim() ? (
-      <Sequence from={0} durationInFrames={Math.min(durationInFrames, Math.round(HOOK_SECONDS * fps))} layout="none">
-        <HookCard text={hook.trim()} frames={Math.min(durationInFrames, Math.round(HOOK_SECONDS * fps))} />
-      </Sequence>
-    ) : null}
   </AbsoluteFill>
 );
+
+const Scene = ({ videoFile, captions, durationInFrames, fps, hook, emphasis, channelName }: TelopProps) => {
+  const frame = useCurrentFrame();
+  const windows = captionWindows(captions, fps, durationInFrames);
+  const scale = zoomAt(frame, windows, durationInFrames, theme.zoomMin, theme.zoomMax);
+  const hookAt = hookWindow(hook, durationInFrames, fps, theme.hookSeconds);
+  const endAt = endCardWindow(channelName, durationInFrames, fps, theme.endCardSeconds);
+  return (
+    <AbsoluteFill style={{ backgroundColor: theme.sceneBackground, overflow: "hidden" }}>
+      <Picture videoFile={videoFile} scale={scale} />
+      {endAt ? (
+        <Sequence from={endAt.from} durationInFrames={endAt.duration} layout="none">
+          <EndCard name={channelName!.trim()} frames={endAt.duration} />
+        </Sequence>
+      ) : null}
+      {windows.map((w, i) => (
+        <Sequence key={i} from={w.from} durationInFrames={w.duration} layout="none">
+          <Telop text={w.text} emphasis={emphasis ?? []} spans={w.spans} offset={w.from} />
+        </Sequence>
+      ))}
+      {hookAt ? (
+        <Sequence from={hookAt.from} durationInFrames={hookAt.duration} layout="none">
+          <HookCard text={hook!.trim()} frames={hookAt.duration} />
+        </Sequence>
+      ) : null}
+      <ProgressBar total={durationInFrames} />
+    </AbsoluteFill>
+  );
+};
+
+export const TelopVideo = (props: TelopProps) => <Scene {...props} />;

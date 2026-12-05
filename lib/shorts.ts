@@ -5,6 +5,7 @@ import { detectSilences, joinSegments, OUTPUT_FPS, type TimeRange } from "@/lib/
 import { buildTimeline, keepRanges, type TimelineSegment } from "@/lib/timeline";
 import { parseIsoDate } from "@/lib/articles";
 import { buildCaptions } from "@/lib/telop";
+import { acceptEmphasis, MAX_EMPHASIS } from "@/lib/effects";
 import { renderTelops, type TelopJob } from "@/lib/telop-render";
 import { formatSeconds, keptSeconds, NEEDS_TRANSCRIPT, type ChatFn, type KeepItem } from "@/lib/cutplan";
 import { toVtt, type Cue } from "@/lib/render";
@@ -17,6 +18,7 @@ export type Short = {
   title: string;
   description: string;
   keep: KeepItem[];
+  emphasis?: string[]; // words the model marked; only words found in the kept text are stored
   status: ShortStatus;
   consent: boolean;
   publishedAt: string | null;
@@ -102,9 +104,10 @@ export function buildShortMessages(segments: Segment[], opts?: PlanOptions): Cha
       content:
         "You are the editor-in-chief of a clinic's short-video channel. From the transcript, propose up to " +
         `${planMax(opts)} separate short vertical videos. Reply with one JSON object only: ` +
-        '{"shorts":[{"hook":string,"title":string,"description":string,' +
+        '{"shorts":[{"hook":string,"title":string,"description":string,"emphasis":[string],' +
         '"keep":[{"segmentIndex":number,"reason":"one line","caution":"one line or null"}]}]}. ' +
         `"hook" is a short on-screen title of at most ${MAX_HOOK_CHARS} characters (not something the expert said). ` +
+        `"emphasis" lists up to ${MAX_EMPHASIS} words to highlight, copied exactly from the kept segments. ` +
         `Each short must add up to at most ${planTarget(opts)} seconds, and a segment may be used by one short only. ` +
         "Use only segment numbers from the transcript. Set caution only when a kept segment may be a " +
         "publishing problem (promise of results, comparison with other clinics, a patient's story).",
@@ -112,6 +115,9 @@ export function buildShortMessages(segments: Segment[], opts?: PlanOptions): Cha
     { role: "user", content: lines },
   ];
 }
+
+const keptText = (keep: KeepItem[], segments: Segment[]) =>
+  segments.filter((s) => keep.some((k) => k.segmentIndex === s.index)).map((s) => s.text).join("\n");
 
 const nonEmpty = (v: unknown): v is string => typeof v === "string" && v.trim() !== "";
 
@@ -172,6 +178,7 @@ export function parseShortPlan(raw: string, segments: Segment[], opts?: PlanOpti
       title: item.title.trim(),
       description: item.description.trim(),
       keep,
+      emphasis: acceptEmphasis(item.emphasis, keptText(keep, segments)),
       status: "proposed",
       consent: false,
       publishedAt: null,
@@ -275,6 +282,16 @@ export function decideShort(id: string, shortId: string, approved: boolean, root
   return { ok: true };
 }
 
+// The channel name for the end card: `channelName` in video.json (a string), else none.
+function channelNameOf(id: string, root: string): string {
+  try {
+    const raw = JSON.parse(fs.readFileSync(path.join(videoDir(id, root), "video.json"), "utf8"));
+    return typeof raw?.channelName === "string" ? raw.channelName.trim() : "";
+  } catch {
+    return "";
+  }
+}
+
 export async function renderShort(
   id: string,
   shortId: string,
@@ -323,6 +340,8 @@ export async function renderShort(
       captions: buildCaptions(timeline.pieceCues),
       durationInFrames: timeline.totalFrames,
       hook: short.hook,
+      emphasis: acceptEmphasis(short.emphasis, chosen.map((s) => s.text).join("\n")),
+      channelName: channelNameOf(id, root),
     });
     fs.writeFileSync(staged[1].tmp, toVtt(cues));
     fs.writeFileSync(staged[2].tmp, JSON.stringify({ cues, seconds: timeline.totalFrames / OUTPUT_FPS }, null, 2));
