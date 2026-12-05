@@ -7,9 +7,6 @@
 	"name": "video-factory",
 	"compatibility_date": "2026-12-01",
 	"main": "./workers/app.ts",
-	"vars": {
-		"VALUE_FROM_CLOUDFLARE": "Hello from Cloudflare"
-	},
 	"observability": {
 		"enabled": true
 	},
@@ -24,6 +21,9 @@
 	],
 	"r2_buckets": [
 		{ "binding": "BUCKET", "bucket_name": "video-factory" }
+	],
+	"workflows": [
+		{ "name": "video-factory-research", "binding": "RESEARCH_WORKFLOW", "class_name": "ResearchWorkflow" }
 	]
 	/**
 	 * Smart Placement
