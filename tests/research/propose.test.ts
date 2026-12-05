@@ -1,7 +1,7 @@
 import { expect, test, vi } from "vitest";
 import { VERIFY_TIMEOUT_MS } from "../../app/lib/research/facts";
 import { checkFacts, DRAFT_TIMEOUT_MS, draftProposals, pointAtSource, PROPOSE_STEP_TIMEOUT_MS, proposeVideos } from "../../app/lib/research/propose";
-import { MODELS } from "../../app/lib/gemini.server";
+import { createGemini, MODELS } from "../../app/lib/gemini.server";
 import { SEED_RUBRIC } from "../../app/lib/rubric-seed";
 import type { SiteProfile } from "../../app/lib/types";
 import { fakeGemini } from "../fakes";
@@ -110,4 +110,34 @@ test("案づくりだけ考える深さを下げ、評価役の確認は既定�
 test("時間の上限：1つの段で最大2回呼んでも、段の上限に収まる", () => {
   expect(DRAFT_TIMEOUT_MS * 2).toBeLessThanOrEqual(PROPOSE_STEP_TIMEOUT_MS);
   expect(VERIFY_TIMEOUT_MS * 2).toBeLessThanOrEqual(PROPOSE_STEP_TIMEOUT_MS);
+});
+
+test("期限：遅い不正な返事、遅い不足の返事のあと、残り20秒未満なら3回目は始めず、URL を含まない固定の文で失敗する", async () => {
+  let clock = 0;
+  const bodies = [
+    "not json",
+    JSON.stringify(draftOf(2)),
+  ];
+  const advance = [150_000, 145_000]; // 経過: 150秒、さらに145秒 → 295秒。期限は 310秒なので残り15秒
+  let calls = 0;
+  const f = (async () => {
+    const i = calls++;
+    clock += advance[i];
+    return new Response(JSON.stringify({ steps: [{ type: "model_output", content: [{ type: "text", text: bodies[i] }] }] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const g = createGemini("secret-key", f, () => clock);
+  const err = (await draftProposals(g, ARGS, () => clock).catch((e: unknown) => e)) as Error;
+  expect(calls).toBe(2);
+  expect(err.message).toContain("ミリ秒以内に来なかった");
+  expect(err.message).not.toMatch(/https?:|secret-key/);
+});
+
+test("期限は案づくりの全部の呼び出しで共有され、事実確認でも同じ形で渡る", async () => {
+  const t0 = 1_000_000;
+  const g = fakeGemini([draftOf(2), draftOf(3)]);
+  await draftProposals(g, ARGS, () => t0);
+  expect(g.calls.map(c => c.deadlineAt)).toEqual([t0 + PROPOSE_STEP_TIMEOUT_MS - 20_000, t0 + PROPOSE_STEP_TIMEOUT_MS - 20_000]);
+  const h = fakeGemini([OK, OK, OK]);
+  await checkFacts(h, { drafts: draftOf(3) as never, pages: PAGES, rubric: SEED_RUBRIC }, () => t0);
+  expect(h.calls.map(c => c.deadlineAt)).toEqual(Array(3).fill(t0 + PROPOSE_STEP_TIMEOUT_MS - 20_000));
 });

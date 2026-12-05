@@ -59,3 +59,24 @@ test("timeoutMs を省くと signal を付けない", async () => {
   await createGemini("k", f).json({ model: "m", text: "t", schema });
   expect(signal).toBeUndefined();
 });
+import { attemptTimeout, MIN_ATTEMPT_MS } from "../app/lib/gemini.server";
+
+test("attemptTimeout: 期限が無ければ従来どおり、あれば残りで頭打ち、残りが20秒未満なら始めない", () => {
+  expect(attemptTimeout(150_000, undefined, 0)).toBe(150_000);
+  expect(attemptTimeout(undefined, undefined, 0)).toBeUndefined();
+  expect(attemptTimeout(150_000, 1_000_000, 0)).toBe(150_000);
+  expect(attemptTimeout(150_000, 110_000, 0)).toBe(110_000);
+  expect(attemptTimeout(undefined, 110_000, 0)).toBe(110_000);
+  expect(attemptTimeout(150_000, MIN_ATTEMPT_MS - 1, 0)).toBeNull();
+  expect(attemptTimeout(150_000, MIN_ATTEMPT_MS, 0)).toBe(MIN_ATTEMPT_MS);
+});
+
+test("deadlineAt を渡さない呼び出しは、これまでと同じ要求（timeoutMs だけなら signal 付き、何も無ければ signal なし）", async () => {
+  const seen: unknown[] = [];
+  const f = (async (_u: string, init: any) => { seen.push(init.signal); return reply('{"a":1}'); }) as unknown as typeof fetch;
+  const g = createGemini("k", f);
+  await g.json({ model: "m", text: "t", schema, timeoutMs: 5000 });
+  await g.json({ model: "m", text: "t", schema });
+  expect(seen[0]).toBeInstanceOf(AbortSignal);
+  expect(seen[1]).toBeUndefined();
+});

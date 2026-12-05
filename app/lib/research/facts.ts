@@ -42,7 +42,7 @@ const VERDICT_SCHEMA = {
 };
 
 // 2段で確かめる。1) dropUnsupported  2) 残った事実の文が、引用から言える範囲を超えていないかを評価役が判定
-export async function verifyScript(gemini: Gemini, script: ScriptLine[], pages: Page[]): Promise<{ kept: ScriptLine[]; dropped: ScriptLine[] }> {
+export async function verifyScript(gemini: Gemini, script: ScriptLine[], pages: Page[], deadlineAt?: number): Promise<{ kept: ScriptLine[]; dropped: ScriptLine[] }> {
   const first = dropUnsupported(script, pages);
   const factual = first.kept.filter(l => l.factual);
   if (factual.length === 0) return first;
@@ -56,6 +56,7 @@ export async function verifyScript(gemini: Gemini, script: ScriptLine[], pages: 
       "引用に無い断定（程度・保証・数字・範囲の言い過ぎ）を含むなら false にしてください。index は項目の番号です。\n\n" + items,
     schema: VERDICT_SCHEMA,
     timeoutMs: VERIFY_TIMEOUT_MS,
+    deadlineAt,
   }));
   // 判定が返らなかった項目は、確かめられなかったので外す
   const supported = new Set(verdicts.filter(v => v.supported).map(v => v.index));
