@@ -16,6 +16,8 @@ const STEPS = [
   { name: "競合の動画を見る", doing: "競合の動画を見ています…" },
   { name: "提案を作る", doing: "提案を作っています…" },
 ] as const;
+// workers/research-workflow.ts の DESCRIPTION_URL と同じ値
+const DESCRIPTION_URL = "about:description";
 const DESCRIPTION_MAX = 6000;
 const POLL_MS = 3000;
 
@@ -245,9 +247,9 @@ function ScriptLineView({ line }: { line: ScriptLine }) {
               {shortUrl(line.sourceUrl)}
               <span className="sr-only">（新しいタブで開きます）</span>
             </a>
-          ) : (
+          ) : line.sourceUrl === DESCRIPTION_URL ? (
             <p className="mt-1">貼り付けていただいた説明より</p>
-          )}
+          ) : null}
         </div>
       )}
     </li>

@@ -51,11 +51,12 @@ function prompt(args: { profile: SiteProfile; pages: Page[]; rubric: Rubric; rul
   ].filter(Boolean).join("\n\n");
 }
 
-// 引用が実際に載っているページを出典にする（モデルが書いたURLが違っていても、画面のリンクが正しいページを指すように）
-function pointAtSource(line: ScriptLine, pages: Page[]): ScriptLine {
+// 引用が実際に載っているページを出典にする（モデルが書いたURLが違っていても、画面のリンクが正しいページを指すように）。
+// どのページにも無ければ、モデルが書いたURLは信用せず空にする
+export function pointAtSource(line: ScriptLine, pages: Page[]): ScriptLine {
   if (!line.factual || !line.sourceQuote) return line;
   const page = pages.find(p => quoteExists(line.sourceQuote!, [p]));
-  return page ? { ...line, sourceUrl: page.url } : line;
+  return { ...line, sourceUrl: page?.url };
 }
 
 export async function proposeVideos(

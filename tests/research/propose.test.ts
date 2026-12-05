@@ -1,5 +1,5 @@
 import { expect, test } from "vitest";
-import { proposeVideos } from "../../app/lib/research/propose";
+import { pointAtSource, proposeVideos } from "../../app/lib/research/propose";
 import { MODELS } from "../../app/lib/gemini.server";
 import { SEED_RUBRIC } from "../../app/lib/rubric-seed";
 import type { SiteProfile } from "../../app/lib/types";
@@ -62,4 +62,12 @@ test("提案は編集役のモデルで作り、台本向けの学びだけを�
   expect(g.calls[0].model).toBe(MODELS.editor);
   expect(g.calls[0].text).toContain("最後に予約の方法をひと言で言う");
   expect(g.calls[0].text).not.toContain("挨拶を切る");
+});
+
+test("どのページにも引用が無い文は、モデルが書いたURLを残さず出典を空にする", () => {
+  const out = pointAtSource({ text: "t", factual: true, sourceUrl: "https://elsewhere.example/", sourceQuote: "どこにも無い文です" }, PAGES);
+  expect(out.sourceUrl).toBeUndefined();
+  expect(out.sourceQuote).toBe("どこにも無い文です");
+  const plain = { text: "こんにちは。", factual: false };
+  expect(pointAtSource(plain, PAGES)).toBe(plain);
 });
