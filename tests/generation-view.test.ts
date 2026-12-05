@@ -1,4 +1,4 @@
-import { describeStep, formatSeconds, isTerminal, jobIdFromSearch } from "../app/lib/generation-view";
+import { describeStep, formatSeconds, isTerminal, JOB_ID, MAX_POLL_FAILURES, pollFailureAction } from "../app/lib/generation-view";
 
 describe("describeStep", () => {
   test("maps the fixed steps to Japanese labels", () => {
@@ -37,13 +37,25 @@ describe("isTerminal", () => {
   });
 });
 
-describe("jobIdFromSearch", () => {
-  test("reads a valid job id", () => {
-    expect(jobIdFromSearch("?job=v-abc123")).toBe("v-abc123");
+describe("JOB_ID", () => {
+  test("accepts the service's ids and refuses anything that could reach another path", () => {
+    expect(JOB_ID.test("v-abc123")).toBe(true);
+    for (const bad of ["", ".", "..", "../x", "a/b", "pending:x", "x".repeat(65)]) expect(JOB_ID.test(bad)).toBe(false);
   });
-  test("rejects missing or malformed ids", () => {
-    expect(jobIdFromSearch("")).toBeNull();
-    expect(jobIdFromSearch("?job=../x")).toBeNull();
+});
+
+describe("pollFailureAction", () => {
+  test("a missing job stops at once", () => {
+    expect(pollFailureAction(1, 404)).toBe("lost");
+  });
+  test("other failures are retried until five in a row", () => {
+    expect(MAX_POLL_FAILURES).toBe(5);
+    for (let n = 1; n < 5; n++) expect(pollFailureAction(n, 502)).toBe("keep");
+    expect(pollFailureAction(5, 502)).toBe("give-up");
+    expect(pollFailureAction(5, 0)).toBe("give-up");
+  });
+  test("the service not being set up stops at once", () => {
+    expect(pollFailureAction(1, 503)).toBe("not-configured");
   });
 });
 

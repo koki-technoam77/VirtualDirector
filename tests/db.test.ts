@@ -77,3 +77,41 @@ test("状態の読み出し：保存済みの採点基準が無い業種は手�
   expect((await db.getProjectState("C"))?.rubric).toBeNull();
   expect(await db.getProjectState("missing")).toBeNull();
 });
+
+test("状態の読み出し：最新のテイクの動画づくりの job id だけを返す（仮押さえは返さない）", async () => {
+  const db = await twoProjects();
+  expect((await db.getProjectState("A"))?.generation).toBeNull();
+
+  await db.insertTake({ id: "take-a1", projectId: "A", sourceKey: "projects/A/takes/take-a1/source" });
+  expect((await db.getProjectState("A"))?.generation).toEqual({ takeId: "take-a1", jobId: null });
+
+  expect(await db.claimGeneration("take-a1", "pending:1", null)).toBe(true);
+  expect((await db.getProjectState("A"))?.generation).toEqual({ takeId: "take-a1", jobId: null });
+  await db.setGenerationJob("take-a1", "pending:1", "v-one");
+  expect((await db.getProjectState("A"))?.generation).toEqual({ takeId: "take-a1", jobId: "v-one" });
+
+  // 新しいテイクが来たら、そちらが最新
+  await db.insertTake({ id: "take-a2", projectId: "A", sourceKey: "projects/A/takes/take-a2/source" });
+  const state = await db.getProjectState("A");
+  expect(state?.generation).toEqual({ takeId: "take-a2", jobId: null });
+  // 元動画の置き場所は画面に返さない
+  expect(JSON.stringify(state)).not.toContain("projects/A/takes");
+  expect((await db.getProjectState("B"))?.generation).toBeNull();
+});
+
+test("動画づくりの仮押さえは1回だけ取れ、job はそのプロジェクトのテイクにだけ結びつく", async () => {
+  const db = await twoProjects();
+  await db.insertTake({ id: "take-a1", projectId: "A", sourceKey: "k" });
+  expect(await db.claimGeneration("take-a1", "pending:1", null)).toBe(true);
+  expect(await db.claimGeneration("take-a1", "pending:2", null)).toBe(false);
+  await db.setGenerationJob("take-a1", "pending:1", "v-one");
+  expect(await db.generationJobBelongs("A", "v-one")).toBe(true);
+  expect(await db.generationJobBelongs("B", "v-one")).toBe(false);
+
+  // 前の job を指定したときだけ、上書きのための仮押さえが取れる。失敗したら元に戻せる
+  expect(await db.claimGeneration("take-a1", "pending:3", "v-other")).toBe(false);
+  const before = await db.getTake("take-a1");
+  expect(await db.claimGeneration("take-a1", "pending:3", "v-one")).toBe(true);
+  await db.releaseGeneration("take-a1", "pending:3", { jobId: "v-one", startedAt: before!.generation_started_at });
+  expect((await db.getTake("take-a1"))?.generation_job_id).toBe("v-one");
+});

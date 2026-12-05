@@ -39,9 +39,20 @@ export const isTerminal = (status: Generation["status"]): boolean => status === 
 
 export const formatSeconds = (seconds: number): string => `${Math.round(seconds)}秒`;
 
-// Reads ?job=<id> from a query string; returns null when absent or malformed.
-const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
-export function jobIdFromSearch(search: string): string | null {
-  const value = new URLSearchParams(search).get("job");
-  return value && JOB_ID.test(value) ? value : null;
+// The service's job ids. Shared by the panel and the server routes: anything else (".", "..", "a/b") could
+// reach another path on the service, and the "pending:" claim placeholder never matches.
+export const JOB_ID = /^[A-Za-z0-9_-]{1,64}$/;
+
+// Polling gives up after this many failures in a row.
+export const MAX_POLL_FAILURES = 5;
+const NOT_FOUND = 404;
+const NOT_CONFIGURED = 503;
+
+export type PollFailureAction = "keep" | "lost" | "not-configured" | "give-up";
+
+// What to do after a failed poll. `status` is the HTTP status (0 when the request never got an answer).
+export function pollFailureAction(consecutiveFailures: number, status: number): PollFailureAction {
+  if (status === NOT_FOUND) return "lost";
+  if (status === NOT_CONFIGURED) return "not-configured";
+  return consecutiveFailures >= MAX_POLL_FAILURES ? "give-up" : "keep";
 }
