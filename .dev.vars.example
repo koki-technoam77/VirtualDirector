@@ -10,6 +10,8 @@ LOCAL_BASE_URL=
 DEBUG_ROUTES=
 DEBUG_CONTAINER_BASE_URL=
 
-# URL of the shorts-pipeline service (no auth; do not expose publicly).
+# URL of the shorts-pipeline service (do not expose publicly without a token).
 # Unset outside local development: generation then answers 503 「準備中」. With LOCAL_DEV=1 it defaults to http://localhost:3470.
 SHORTS_PIPELINE_URL=http://localhost:3470
+# 動画づくりのサービスに送る共有トークン（本番のみ。ローカルのサービスなら空のまま）。
+SHORTS_PIPELINE_TOKEN=

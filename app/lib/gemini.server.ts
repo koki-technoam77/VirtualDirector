@@ -5,10 +5,26 @@ export const MODELS = { judge: "gemini-4-carbon", editor: "gemini-4-neon" } as c
 export type VideoInput = { uri: string; mimeType?: string; startSec?: number; endSec?: number; transcriptOnly?: boolean };
 
 export interface Gemini {
-  json<T>(args: { model: string; system?: string; text: string; videos?: VideoInput[]; schema: object }): Promise<T>;
+  // timeoutMs: 1回のHTTP呼び出しの上限。省くと上限なし（json() の再試行は1回ごとに数える）
+  // deadlineAt: 呼び出し全体の期限（epoch ms）。再試行も含め、残りが MIN_ATTEMPT_MS 未満なら次の呼び出しは始めずに失敗する。省くと従来どおり
+  // thinkingLevel: docs（ai.google.dev/gemini-api/docs/thinking）の generation_config.thinking_level。省くとモデルの既定
+  json<T>(args: { model: string; system?: string; text: string; videos?: VideoInput[]; schema: object; thinkingLevel?: "low" | "medium" | "high"; timeoutMs?: number; deadlineAt?: number }): Promise<T>;
   uploadFile(args: { body: ReadableStream; sizeBytes: number; mimeType: string; name: string }):
     Promise<{ uri: string; mimeType: string; expiresAt: string }>;
 }
+
+export const MIN_ATTEMPT_MS = 20_000;
+
+// 1回のHTTP呼び出しに使える上限（ミリ秒）。undefined は上限なし、null は残りが足りず呼び出しを始めないこと
+export function attemptTimeout(timeoutMs: number | undefined, deadlineAt: number | undefined, now: number): number | undefined | null {
+  if (deadlineAt === undefined) return timeoutMs;
+  const remaining = deadlineAt - now;
+  if (remaining < MIN_ATTEMPT_MS) return null;
+  return timeoutMs === undefined ? remaining : Math.min(timeoutMs, remaining);
+}
+
+// 中断の例外は URL を含みうるので、固定の文にする
+const timeoutError = (ms: number) => new Error(`Gemini の返事が${ms}ミリ秒以内に来なかった`);
 
 const API = "https://generativelanguage.googleapis.com";
 const FILE_POLL_MS = 3000;
@@ -16,7 +32,7 @@ const FILE_POLL_MAX = 100; // 約5分
 
 type Fetch = typeof fetch;
 
-export function createGemini(apiKey: string, fetchImpl: Fetch = (...a) => fetch(...a)): Gemini {
+export function createGemini(apiKey: string, fetchImpl: Fetch = (...a) => fetch(...a), now: () => number = Date.now): Gemini {
   const headers = { "x-goog-api-key": apiKey, "Content-Type": "application/json" };
   // docs の REST 例（テキスト入力・response_format）は v1beta + この版指定。/v1 は text 入力を受けない（実機で確認）
   const interactionHeaders = { ...headers, "Api-Revision": "2026-05-20" };
@@ -47,7 +63,18 @@ export function createGemini(apiKey: string, fetchImpl: Fetch = (...a) => fetch(
       response_format: { type: "text", mime_type: "application/json", schema: args.schema },
     };
     if (args.system) payload.system_instruction = args.system;
-    const out = await call("/v1beta/interactions", { method: "POST", headers: interactionHeaders, body: JSON.stringify(payload) });
+    if (args.thinkingLevel) payload.generation_config = { thinking_level: args.thinkingLevel };
+    const init: RequestInit = { method: "POST", headers: interactionHeaders, body: JSON.stringify(payload) };
+    const limit = attemptTimeout(args.timeoutMs, args.deadlineAt, now());
+    if (limit === null) throw timeoutError(Math.max(0, args.deadlineAt! - now()));
+    if (limit !== undefined) init.signal = AbortSignal.timeout(limit);
+    let out: any;
+    try {
+      out = await call("/v1beta/interactions", init);
+    } catch (e) {
+      if (limit !== undefined && (e as Error)?.name === "TimeoutError") throw timeoutError(limit);
+      throw e;
+    }
     return outputText(out);
   }
 

@@ -2,8 +2,22 @@ import { MODELS, type Gemini } from "../gemini.server";
 import type { PlaybookRule, Proposal, Rubric, ScriptLine, SiteProfile } from "../types";
 import { quoteExists, verifyScript } from "./facts";
 import type { Page } from "./site";
+import { timed } from "./timing";
 
 const COUNT = 3;
+// 案づくりだけ考える深さを下げる（評価役は既定のまま）。2026-12-05 に10ページの fixture で計測 —
+// 既定: 案づくり88秒・残った文 9/6/8、medium: 63秒・8/8/5、low: 41〜52秒・残った文 4/4/2 と 5/6/6（2回で食い違い、不安定）
+export const DRAFT_THINKING = "medium";
+// 案づくりの1回の呼び出しの上限
+export const DRAFT_TIMEOUT_MS = 150_000;
+// 案づくりの段・事実確認の段、それぞれの上限。1回の段で呼び出しは最大4回ありうる
+// （案の数が足りないときのやり直し 2回 × 返事が不正なときの json() のやり直し 2回）。
+// 4 × 150秒 = 600秒 は段の上限を超えるので、呼び出しごとの上限ではなく「段の始めに決めた期限」で収める：
+// 期限 = 段の上限 − DEADLINE_MARGIN_MS。各呼び出しの上限は期限までの残りを超えず、残りが20秒を切ったら次の呼び出しは始めない。
+// 事実確認の3案は Promise.all で並べるので、同じ期限を共有する。
+// 150秒×2回 ≦ 330秒 は、遅い返事が1回あっても2回目が入る目安（tests/research/propose.test.ts の「時間の上限」）
+export const PROPOSE_STEP_TIMEOUT_MS = 330_000;
+const DEADLINE_MARGIN_MS = 20_000;
 const PROMPT_CHARS_PER_PAGE = 6000;
 
 const PROPOSALS_SCHEMA = {
@@ -59,27 +73,40 @@ export function pointAtSource(line: ScriptLine, pages: Page[]): ScriptLine {
   return { ...line, sourceUrl: page?.url };
 }
 
-export async function proposeVideos(
-  gemini: Gemini,
-  args: { profile: SiteProfile; pages: Page[]; rubric: Rubric; rules: PlaybookRule[] },
-): Promise<Proposal[]> {
-  const known = new Set(args.rubric.criteria.map(c => c.id));
+type ProposeArgs = { profile: SiteProfile; pages: Page[]; rubric: Rubric; rules: PlaybookRule[] };
+
+// 案を3つ作る（数が足りなければ1度だけ頼み直す）。事実の確認はまだしない
+export async function draftProposals(gemini: Gemini, args: ProposeArgs, now: () => number = Date.now): Promise<Proposal[]> {
+  const deadlineAt = now() + PROPOSE_STEP_TIMEOUT_MS - DEADLINE_MARGIN_MS;
   let drafts: Proposal[] = [];
   let note = "";
   for (let attempt = 0; attempt < 2 && drafts.length < COUNT; attempt++) {
-    drafts = await gemini.json<Proposal[]>({
+    drafts = await timed("draft", () => gemini.json<Proposal[]>({
       model: MODELS.editor,
       system: "あなたは店舗・医院のショート動画を企画する編集者です。サイトに書かれていることだけを事実として使います。",
       text: prompt(args, note),
       schema: PROPOSALS_SCHEMA,
-    });
+      thinkingLevel: DRAFT_THINKING,
+      timeoutMs: DRAFT_TIMEOUT_MS,
+      deadlineAt,
+    }));
     note = `前回は案が${drafts.length}つでした。必ず${COUNT}つ返してください。`;
   }
   if (drafts.length < COUNT) throw new Error(`提案が${COUNT}つそろわなかった（${drafts.length}つ）`);
+  return drafts.slice(0, COUNT);
+}
 
+// 案ごとに台本の事実を確かめ、出典を正しいページに付け直す（3案は並べて確かめる）
+export async function checkFacts(
+  gemini: Gemini,
+  args: { drafts: Proposal[]; pages: Page[]; rubric: Rubric },
+  now: () => number = Date.now,
+): Promise<Proposal[]> {
+  const deadlineAt = now() + PROPOSE_STEP_TIMEOUT_MS - DEADLINE_MARGIN_MS;
+  const known = new Set(args.rubric.criteria.map(c => c.id));
   return Promise.all(
-    drafts.slice(0, COUNT).map(async draft => {
-      const { kept } = await verifyScript(gemini, draft.script, args.pages);
+    args.drafts.map(async draft => {
+      const { kept } = await verifyScript(gemini, draft.script, args.pages, deadlineAt);
       return {
         ...draft,
         criteria: [...new Set(draft.criteria.filter(id => known.has(id)))],
@@ -87,4 +114,9 @@ export async function proposeVideos(
       };
     }),
   );
+}
+
+export async function proposeVideos(gemini: Gemini, args: ProposeArgs): Promise<Proposal[]> {
+  const drafts = await draftProposals(gemini, args);
+  return checkFacts(gemini, { drafts, pages: args.pages, rubric: args.rubric });
 }

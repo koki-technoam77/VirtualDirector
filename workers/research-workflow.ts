@@ -2,7 +2,7 @@ import { WorkflowEntrypoint, type WorkflowEvent, type WorkflowStep, type Workflo
 
 import { createDb, type Db } from "../app/lib/db.server";
 import { createGemini } from "../app/lib/gemini.server";
-import { proposeVideos } from "../app/lib/research/propose";
+import { checkFacts, draftProposals, PROPOSE_STEP_TIMEOUT_MS } from "../app/lib/research/propose";
 import { getRubric } from "../app/lib/research/rubric";
 import { isTooThin, profileSite, type Page } from "../app/lib/research/site";
 import { SEED_RUBRIC } from "../app/lib/rubric-seed";
@@ -19,6 +19,9 @@ type ResearchStep = (typeof RESEARCH_STEPS)[number];
 
 // 既定（5回・指数的に待つ）だと失敗が分かるまで5分ほどかかるので、少なめにする
 const AI_STEP: WorkflowStepConfig = { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "5 minutes" };
+// 案づくりと事実確認は、それぞれ最長 PROPOSE_STEP_TIMEOUT_MS（5.5分）・やり直し1回。各段の最悪は 5.5分×2回＋待ち5秒 ≒ 11分、2段で ≒ 22分。
+// 5.5分の根拠（呼び出しごとの上限との関係）は propose.ts の PROPOSE_STEP_TIMEOUT_MS の注を見る
+const PROPOSE_STEP: WorkflowStepConfig = { retries: { limit: 1, delay: "5 seconds", backoff: "constant" }, timeout: PROPOSE_STEP_TIMEOUT_MS };
 const RUBRIC_STEP: WorkflowStepConfig = { retries: { limit: 1, delay: "5 seconds", backoff: "constant" }, timeout: "10 minutes" };
 const DB_STEP: WorkflowStepConfig = { retries: { limit: 3, delay: "2 seconds", backoff: "constant" }, timeout: "1 minute" };
 
@@ -62,11 +65,12 @@ export class ResearchWorkflow extends WorkflowEntrypoint<Env, ResearchParams> {
       });
 
       current = "提案を作る";
-      const proposals = await step.do("propose", AI_STEP, async () => {
+      const drafts = await step.do("draft proposals", PROPOSE_STEP, async () => {
         await db.setProjectStep(projectId, current);
         const rules = await db.listPlaybookRules("script");
-        return proposeVideos(gemini, { profile, pages, rubric, rules });
+        return draftProposals(gemini, { profile, pages, rubric, rules });
       });
+      const proposals = await step.do("check facts", PROPOSE_STEP, () => checkFacts(gemini, { drafts, pages, rubric }));
 
       await step.do("save proposals", DB_STEP, () =>
         db.replaceProposals(projectId, proposals.map(p => ({ ...p, id: crypto.randomUUID().replaceAll("-", "") }))),
