@@ -8,6 +8,15 @@ import { Uploader } from "../components/Uploader";
 import { createDb } from "../lib/db.server";
 import type { Route } from "./+types/app.p.$id";
 
+// ② 提案の表の書体（BIZ UDPゴシック）
+export function links() {
+  return [
+    { rel: "preconnect", href: "https://fonts.googleapis.com" },
+    { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+    { rel: "stylesheet", href: "https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&display=swap" },
+  ];
+}
+
 export function meta({}: Route.MetaArgs) {
   return [{ title: "プロジェクト｜Video Factory" }];
 }
@@ -26,7 +35,7 @@ export default function ProjectPage({ params, loaderData }: Route.ComponentProps
   const [takeId, setTakeId] = useState<string | null>(null);
 
   return (
-    <div className="min-h-screen bg-stone-50 text-stone-900 [color-scheme:light] [line-break:strict] [word-break:auto-phrase]">
+    <div className="min-h-screen bg-white text-stone-900 [color-scheme:light] [line-break:strict] [word-break:auto-phrase]">
       <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5 sm:px-8">
         <Link to="/" className={`flex items-center gap-2.5 rounded text-base font-extrabold tracking-wide ${focusRing}`}>
           <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-stone-900">
@@ -38,7 +47,8 @@ export default function ProjectPage({ params, loaderData }: Route.ComponentProps
         </Link>
       </header>
 
-      <main className="mx-auto max-w-3xl space-y-8 px-5 pb-20 sm:px-8">
+      {/* ② 提案の表だけが 3 案を横に並べるので広く、ほかの段は読みやすい幅（max-w-3xl）のまま */}
+      <main className="mx-auto max-w-6xl space-y-8 px-5 pb-20 sm:px-8 [&>*:not(#proposals)]:mx-auto [&>*:not(#proposals)]:max-w-3xl">
         <div>
           <h1 className="text-2xl leading-snug font-bold sm:text-3xl">動画づくりの進み具合</h1>
           <p className="mt-2 break-all text-sm text-stone-600">対象のサイト：{state.project.url}</p>
