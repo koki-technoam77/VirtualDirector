@@ -5,6 +5,7 @@ import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import { extractAudio } from "@/lib/media";
 import { transcribeAudio } from "@/lib/asr";
+import { attachWords, parseAsrWords } from "@/lib/asr-parse";
 
 import {
   MAX_UPLOAD_BYTES,
@@ -19,7 +20,8 @@ const SECONDS_PER_MINUTE = 60;
 const ID_BYTES = 6;
 const MAX_EXT_LENGTH = 5;
 
-export type Segment = { index: number; start: number; end: number; text: string };
+export type SegmentWord = { word: string; start: number; end: number };
+export type Segment = { index: number; start: number; end: number; text: string; words?: SegmentWord[] };
 export type Video = {
   id: string;
   title: string;
@@ -59,7 +61,7 @@ export function readSegments(id: string, root = process.cwd()): Segment[] | null
   if (!VIDEO_ID.test(id)) return null;
   try {
     const t = JSON.parse(fs.readFileSync(transcriptFile(id, root), "utf8"));
-    return Array.isArray(t?.segments) ? t.segments : null;
+    return Array.isArray(t?.segments) ? attachWords<Segment>(t.segments, parseAsrWords(t)) : null;
   } catch {
     return null;
   }
@@ -158,12 +160,13 @@ export async function transcribeVideo(id: string, root = process.cwd()): Promise
   try {
     await extractAudio(source, audio);
     const raw = await transcribeAudio(audio);
+    const words = raw.words ?? [];
     // No speech only when the whole transcript is blank; otherwise keep every row.
     const hasSpeech = raw.some((s) => s.text.trim() !== "");
     const segments = hasSpeech
       ? raw.map((s, i) => ({ index: i + 1, start: s.start, end: s.end, text: s.text }))
       : [];
-    fs.writeFileSync(transcriptFile(id, root), JSON.stringify({ segments }, null, 2));
+    fs.writeFileSync(transcriptFile(id, root), JSON.stringify(words.length ? { segments, words } : { segments }, null, 2));
     delete video.transcriptionError;
     writeVideo(video, root);
     return { ok: true };

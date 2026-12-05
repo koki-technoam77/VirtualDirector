@@ -123,3 +123,7 @@ dashboard and evidence files; `factory/lib/ledger.mjs` now redacts paths when wr
 replaced only that path string with `<repo>`. Because history was rewritten, the commit hash in the
 ledger (`162e7d7`, recorded at run time) no longer exists; the same commit is
 `git log --grep "feat(000-smoke)"`. No other ledger content was changed.
+
+## Telops
+
+"Make the video" cuts the approved segments with ffmpeg and burns telops onto a 1080x1920 video with Remotion (`remotion/`). Remotion has its own licence terms (see remotion.dev/license). `npm run telop:smoke` really renders a 3-second test clip.

@@ -1,13 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
-import { frameCount, joinSegments, OUTPUT_FPS, type TimeRange } from "@/lib/media";
+import { detectSilences, joinSegments, type TimeRange } from "@/lib/media";
+import { buildTimeline, keepRanges, type TimelineSegment } from "@/lib/timeline";
 import { parseIsoDate } from "@/lib/articles";
+import { buildCaptions } from "@/lib/telop";
+import { renderTelops, type TelopJob } from "@/lib/telop-render";
 import { renderableSegments, readCutPlan, type Chapter } from "@/lib/cutplan";
 import { findSource, readVideo, videoDir, writeVideo, VIDEO_ID, type Segment, type Video } from "@/lib/videos";
 
 export type Cue = { start: number; end: number; text: string };
 export type VideoChapter = { title: string; start: number };
 export type JoinFn = (source: string, ranges: TimeRange[], out: string) => Promise<void>;
+export type TelopFn = (job: TelopJob) => Promise<void>;
 export type Result = { ok: true } | { ok: false; error: string };
 
 export const NO_RECORDING = "The recording could not be found, so the video cannot be made.";
@@ -16,7 +20,6 @@ export const NOT_RENDERED = "Make the video first; only a rendered video can be 
 const NOTHING_TO_RENDER = "No segment is marked “OK to publish”, so there is nothing to make.";
 const RENDER_FAILED = "The video could not be made";
 const ALREADY_PUBLISHED = "This video is published. Unpublish it before making it again.";
-const SECONDS_DECIMALS = 3;
 const MS_PER_SECOND = 1000;
 const SECONDS_PER_MINUTE = 60;
 const SECONDS_PER_HOUR = 3600;
@@ -25,17 +28,11 @@ const publicDir = (root: string) => path.join(root, "public", "videos");
 export const mediaPath = (id: string, ext: "mp4" | "vtt", root = process.cwd()) =>
   path.join(publicDir(root), `${id}.${ext}`);
 const renderFile = (id: string, root: string) => path.join(videoDir(id, root), "render.json");
-const round = (n: number) => Number(n.toFixed(SECONDS_DECIMALS));
 
 // Cues follow one another from 0:00; the text is always the transcript text.
 // Integer frames are accumulated; each absolute boundary is rounded once.
 export function buildCues(segments: Segment[]): Cue[] {
-  let frames = 0;
-  return segments.map((s) => {
-    const start = frames;
-    frames += frameCount(s);
-    return { start: round(start / OUTPUT_FPS), end: round(frames / OUTPUT_FPS), text: s.text };
-  });
+  return buildTimeline(segments).cues.map(({ start, end, text }) => ({ start, end, text }));
 }
 
 function stamp(seconds: number): string {
@@ -86,7 +83,14 @@ export function readCues(id: string, root = process.cwd()): Cue[] | null {
   }
 }
 
-export async function renderVideo(id: string, root = process.cwd(), join: JoinFn = joinSegments): Promise<Result> {
+export async function renderVideo(
+  id: string,
+  root = process.cwd(),
+  join: JoinFn = joinSegments,
+  telop: TelopFn = renderTelops,
+  piecesOf?: (s: Segment) => TimeRange[], // overrides the default silence trimming (tests)
+  detect: (source: string) => Promise<TimeRange[]> = detectSilences,
+): Promise<Result> {
   const video = readVideo(id, root);
   if (!video) return { ok: false, error: "Video not found." };
   if (video.status === "published") return { ok: false, error: ALREADY_PUBLISHED };
@@ -95,19 +99,31 @@ export async function renderVideo(id: string, root = process.cwd(), join: JoinFn
   if (gate.segments.length === 0) return { ok: false, error: NOTHING_TO_RENDER };
   const source = findSource(id, root);
   if (!source) return { ok: false, error: NO_RECORDING };
-  const cues = buildCues(gate.segments);
+  // Silence trimming is an optimisation: if the analysis fails, whole segments are used.
+  let silences: TimeRange[] = [];
+  if (!piecesOf) silences = await detect(source).catch(() => []);
+  const pieces = (piecesOf as ((s: TimelineSegment) => TimeRange[]) | undefined) ?? ((s: TimelineSegment) => keepRanges(s, silences));
+  const timeline = buildTimeline(gate.segments, pieces);
+  const cues: Cue[] = timeline.cues.map(({ start, end, text }) => ({ start, end, text }));
   const mp4 = mediaPath(id, "mp4", root);
   const vtt = mediaPath(id, "vtt", root);
   const meta = renderFile(id, root);
+  const cut = path.join(videoDir(id, root), "cut.mp4"); // git-ignored; removed when done
   const staged = [
-    { final: mp4, tmp: `${mp4}.tmp` },
+    { final: mp4, tmp: path.join(publicDir(root), `${id}.tmp.mp4`) },
     { final: vtt, tmp: `${vtt}.tmp` },
     { final: meta, tmp: `${meta}.tmp` },
   ];
   const backups: { final: string; bak: string | null }[] = [];
   try {
     fs.mkdirSync(publicDir(root), { recursive: true });
-    await join(source, gate.segments.map((s) => ({ start: s.start, end: s.end })), staged[0].tmp);
+    await join(source, timeline.ranges, cut);
+    await telop({
+      sourcePath: cut,
+      outPath: staged[0].tmp,
+      captions: buildCaptions(timeline.pieceCues),
+      durationInFrames: timeline.totalFrames,
+    });
     const plan = readCutPlan(id, root);
     const chapters = plan ? chapterTimes(plan.chapters, gate.segments, cues) : [];
     fs.writeFileSync(staged[1].tmp, toVtt(cues));
@@ -133,6 +149,8 @@ export async function renderVideo(id: string, root = process.cwd(), join: JoinFn
     }
     const why = e instanceof Error ? e.message : "unknown error";
     return { ok: false, error: `${RENDER_FAILED}: ${why}. Nothing was changed; you can try again.` };
+  } finally {
+    fs.rmSync(cut, { force: true });
   }
 }
 

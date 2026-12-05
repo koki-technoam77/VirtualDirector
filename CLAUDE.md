@@ -171,3 +171,39 @@ Steps 1-2 are built by teammates and are out of scope here.
   synthesised by our own script (`npm run bgm:make`, ffmpeg tone generator), so there is no
   third-party music in the repo. Music is looped under the voice at a fixed low volume
   (named constant) and can be switched off per short. Never download music.
+
+## Provider update (17:15): OpenAI for speech-to-text and the LLM
+- This replaces the earlier provider lines above. Key: `process.env.LLM_API_KEY` (unchanged name).
+- `lib/llm-config.ts`: `LLM_BASE_URL = "https://api.openai.com/v1"`; the chat model and the
+  transcription model are named constants in that file (a human sets the exact ids after
+  listing `/v1/models` with the real key; keep whatever ids are there, do not invent new ones).
+- `lib/asr.ts`: extract mono 16 kHz MP3 at 48 kbps with ffmpeg, then
+  `POST {LLM_BASE_URL}/audio/transcriptions` as multipart form data with `file`, `model`,
+  `response_format=verbose_json`, `timestamp_granularities[]=segment` and
+  `timestamp_granularities[]=word`. Parse `segments[{start,end,text}]` and, when present,
+  `words[{word,start,end}]`. Store words in `transcript.json` as an optional `words` array.
+  Keep the parser tolerant (missing `words` is fine) and error messages readable.
+- Telop pages use real word timings when `words` exist; otherwise the proportional split.
+- Add `npm run desk`: starts the dev server with `DESK_ENABLED=1` and `LLM_API_KEY` read from the
+  macOS keychain (`security find-generic-password -s c0mpiled15-llm -a openai -w`); if the key
+  is missing it prints one clear line and exits. The key is never written to a file or logged.
+
+### Quality rules for the finished short (requests 013 and later)
+- Voice loudness is normalised with ffmpeg `loudnorm` to a named-constant target (-14 LUFS)
+  before music is mixed in.
+- Emphasis: the model may mark up to three emphasis words per short. Code accepts a mark only
+  if that exact word occurs in the short's kept transcript text; accepted words are drawn in the
+  accent colour. Emphasis never changes the text.
+- All look-and-feel values (font, sizes, colours, margins, zoom amount, music volume) live in
+  one file, `remotion/theme.ts`, so a designer can change the look without touching logic.
+- `npm run studio` opens Remotion Studio on the `TelopVideo` composition with a bundled sample
+  (generated clip + sample captions), so the look can be tuned live without running the desk.
+
+### Rulings after request 010 failed review three times
+- Caption pages never cross a cut. Each page's frame range is clamped inside the kept range it
+  belongs to (start frame floored, end frame not after the range's last frame). A page that is
+  shorter than 3 frames after clamping is merged into its neighbour in the same range.
+- Leading and trailing whitespace of a caption page is trimmed on purpose; the width budget
+  counts visible characters only. Neither is a defect.
+- `lib/asr.ts` must follow the OpenAI provider ruling above now (not in a later request): no
+  request and no credential is ever sent to any other host.

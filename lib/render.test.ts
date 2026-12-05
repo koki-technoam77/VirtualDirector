@@ -9,7 +9,15 @@ vi.mock("@/lib/media", async (orig) => ({
   joinSegments: vi.fn(),
 }));
 
+// The telop renderer is mocked: it "burns" the telops by writing the output file.
+vi.mock("@/lib/telop-render", () => ({
+  renderTelops: vi.fn(async (job: { outPath: string }) => {
+    (await import("node:fs")).writeFileSync(job.outPath, "mp4");
+  }),
+}));
+
 import { homeItems } from "@/lib/home";
+import { renderTelops } from "@/lib/telop-render";
 import { audioFilter } from "@/lib/media";
 import {
   buildCues,
@@ -109,6 +117,30 @@ describe("subtitle details", () => {
   });
 });
 
+describe("renderVideo silence trimming and words", () => {
+  it("trims detected silence by default and uses transcript-level words", async () => {
+    setup("v-trim");
+    const dir = path.join(root, "content", "videos", "v-trim");
+    fs.writeFileSync(
+      path.join(dir, "transcript.json"),
+      JSON.stringify({ segments, words: [{ word: "One", start: 3, end: 3.5 }] }),
+    );
+    const calls: unknown[][] = [];
+    const join = async (...a: [string, unknown, string]) => {
+      calls.push(a);
+      fs.writeFileSync(a[2], "mp4");
+    };
+    const detect = async () => [{ start: 1, end: 3 }];
+    expect(await renderVideo("v-trim", root, join, undefined, undefined, detect)).toEqual({ ok: true });
+    const ranges = calls[0][1] as { start: number; end: number }[];
+    expect(ranges).toHaveLength(3);
+    expect(ranges[0].end).toBeCloseTo(1.12, 6);
+    expect(ranges[1].start).toBeCloseTo(2.88, 6);
+    const job = vi.mocked(renderTelops).mock.calls.at(-1)![0];
+    expect(job.captions[0].text).toBe("One.");
+  });
+});
+
 describe("renderVideo", () => {
   it("keeps a previously working video and subtitles when a retry fails", async () => {
     setup("v-retry");
@@ -165,6 +197,40 @@ describe("renderVideo", () => {
     const m = await renderVideo("v-nosrc", root, fakeJoin);
     expect(m).toMatchObject({ ok: false });
     expect(readVideo("v-nosrc", root)!.status).toBe("approved");
+  });
+});
+
+describe("telops", () => {
+  it("burns telops from the joined timeline onto the cut, then removes the cut", async () => {
+    setup("v-telop");
+    vi.mocked(renderTelops).mockClear();
+    expect(await renderVideo("v-telop", root, fakeJoin)).toEqual({ ok: true });
+    const job = vi.mocked(renderTelops).mock.calls[0][0];
+    expect(job.sourcePath).toBe(joinCalls[0][2]); // telops go onto the joined cut
+    expect(job.captions).toEqual([
+      { text: "One.", startMs: 0, endMs: 4000, clipStartMs: 0, clipEndMs: 4000 },
+      { text: "Three.", startMs: 4000, endMs: 6500, clipStartMs: 4000, clipEndMs: 6500 },
+    ]);
+    expect(job.durationInFrames).toBe(195); // 6.5 s at 30 fps
+    expect(fs.existsSync(job.sourcePath)).toBe(false);
+    expect(fs.readFileSync(mediaPath("v-telop", "vtt", root), "utf8")).toContain("One.");
+    expect(fs.readdirSync(path.join(root, "public", "videos")).filter((f) => f.includes(".tmp"))).toEqual([]);
+  });
+
+  it("shows a readable error and keeps status when telops fail, and can be retried", async () => {
+    setup("v-telop-fail");
+    const failing = async (job: { outPath: string }) => {
+      fs.writeFileSync(job.outPath, "half");
+      throw new Error("Remotion could not render");
+    };
+    const r = await renderVideo("v-telop-fail", root, fakeJoin, failing);
+    expect(r).toMatchObject({ ok: false });
+    expect((r as { error: string }).error).toContain("Remotion could not render");
+    expect((r as { error: string }).error).toContain("try again");
+    expect(readVideo("v-telop-fail", root)!.status).toBe("approved");
+    expect(fs.readdirSync(path.join(root, "public", "videos")).filter((f) => f.startsWith("v-telop-fail"))).toEqual([]);
+    expect(fs.existsSync(path.join(root, "content", "videos", "v-telop-fail", "cut.mp4"))).toBe(false);
+    expect(await renderVideo("v-telop-fail", root, fakeJoin)).toEqual({ ok: true });
   });
 });
 

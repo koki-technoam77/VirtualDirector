@@ -58,6 +58,38 @@ export function joinSegments(sourcePath: string, ranges: TimeRange[], outPath: s
   });
 }
 
+export const SILENCE_NOISE_DB = -35;
+export const SILENCE_MIN_SECONDS = 0.45;
+export const SILENCE_PADDING_SECONDS = 0.12;
+
+// Reads ffmpeg `silencedetect` log lines. A silence still open at the end of the file has no end.
+export function parseSilences(log: string): TimeRange[] {
+  const out: TimeRange[] = [];
+  let open: number | null = null;
+  for (const m of log.matchAll(/silence_(start|end):\s*(-?[\d.]+)/g)) {
+    const t = Number(m[2]);
+    if (!Number.isFinite(t)) continue;
+    if (m[1] === "start") open = Math.max(0, t);
+    else if (open !== null) {
+      if (t > open) out.push({ start: open, end: t });
+      open = null;
+    }
+  }
+  if (open !== null) out.push({ start: open, end: Number.POSITIVE_INFINITY });
+  return out;
+}
+
+export function detectSilences(sourcePath: string): Promise<TimeRange[]> {
+  const af = `silencedetect=noise=${SILENCE_NOISE_DB}dB:d=${SILENCE_MIN_SECONDS}`;
+  const args = ["-nostats", "-i", sourcePath, "-vn", "-af", af, "-f", "null", "-"];
+  return new Promise((resolve, reject) => {
+    execFile("ffmpeg", args, { timeout: FFMPEG_TIMEOUT_MS, maxBuffer: 64 * 1024 * 1024 }, (err, _out, stderr) => {
+      if (err) return reject(new Error("ffmpeg could not analyse the silences"));
+      resolve(parseSilences(String(stderr)));
+    });
+  });
+}
+
 // The only place ffmpeg is called. Arguments are an array, never a shell string.
 // Paths are built by code from the video id, not taken from user input.
 export function extractAudio(sourcePath: string, outPath: string): Promise<void> {

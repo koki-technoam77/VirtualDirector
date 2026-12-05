@@ -50,7 +50,8 @@ describe("public video page and home", () => {
     expect(renderToStaticMarkup(<Home />)).not.toContain("Clinic tips");
 
     const join = async (_s: string, _r: unknown, out: string) => fs.writeFileSync(out, "mp4");
-    expect(await renderVideo(id, tmp, join)).toEqual({ ok: true });
+    const telop = async (job: { outPath: string }) => fs.writeFileSync(job.outPath, "mp4");
+    expect(await renderVideo(id, tmp, join, telop)).toEqual({ ok: true });
     const desk = renderToStaticMarkup(<RenderPanel video={readVideo(id, tmp)!} />);
     expect(desk).toContain("Publish");
     expect(desk).toContain("The expert agreed to be published");
