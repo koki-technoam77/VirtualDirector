@@ -1,6 +1,6 @@
 {
   "extends": "./tsconfig.json",
-  "include": ["vite.config.ts", "vitest.config.ts", "container/src/**/*.ts", "app/lib/types.ts"],
+  "include": ["vite.config.ts", "vitest.config.ts", "container/src/**/*.ts", "app/lib/types.ts", "app/lib/factory/timeline.ts", "app/lib/factory/telop.ts"],
   "compilerOptions": {
     "composite": true,
     "strict": true,

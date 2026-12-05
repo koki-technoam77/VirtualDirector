@@ -1,10 +1,12 @@
 import { env } from "cloudflare:workers";
 
 import { createDb } from "../lib/db.server";
-import { isVideoContentType, keys, MAX_UPLOAD_BYTES, presignPut } from "../lib/r2.server";
+import { isVideoContentType, keys, MAX_UPLOAD_BYTES, presignPut, type PresignEnv } from "../lib/r2.server";
 import type { Route } from "./+types/api.projects.$id.upload-url";
 
 const json = (body: unknown, status = 200) => Response.json(body, { status });
+// wrangler types does not know the R2 presigning secrets, so Env shares no field with PresignEnv.
+const presignEnv = env as unknown as PresignEnv;
 
 export async function action({ request, params }: Route.ActionArgs) {
   if (request.method !== "POST") return json({ error: "POST だけ使えます" }, 405);
@@ -19,6 +21,6 @@ export async function action({ request, params }: Route.ActionArgs) {
   if (!(await createDb(env.DB).projectExists(params.id))) return json({ error: "プロジェクトが見つかりません" }, 404);
 
   const takeId = crypto.randomUUID();
-  const uploadUrl = await presignPut(env, keys.source(params.id, takeId), contentType, 3600);
+  const uploadUrl = await presignPut(presignEnv, keys.source(params.id, takeId), contentType, 3600);
   return json({ takeId, uploadUrl });
 }
