@@ -13,19 +13,20 @@ import {
   renderShort,
   setShortSound,
   shortMediaPath,
-  shortMediaUrl,
   type PlanOptions,
   type Result,
 } from "@/lib/shorts";
 import {
   createVideoFromStream,
   findSource,
+  newVideoId,
   readSegments,
   transcribeVideo,
   videoDir,
   VIDEO_ID,
 } from "@/lib/videos";
 import { NO_SPEECH_MESSAGE } from "@/lib/video-messages";
+import { DOWNLOAD_TIMEOUT_MS, openRecording, type PullRequest } from "@/lib/hosted";
 
 export type JobStatus = "queued" | "running" | "done" | "failed";
 export type Job = { status: JobStatus; step: string; error?: string; updatedAt: string };
@@ -70,6 +71,7 @@ export type RecordingInput = {
 };
 
 export const STEP_QUEUED = "queued";
+export const STEP_DOWNLOAD = "download";
 export const STEP_TRANSCRIBE = "transcribe";
 export const STEP_PLAN = "plan";
 export const STEP_FINALIZE = "finalize";
@@ -85,6 +87,9 @@ const defaultDeps: PipelineDeps = {
   render: (id, shortId, root) => renderShort(id, shortId, root, undefined, undefined, undefined, undefined, true),
   probe: probeDuration,
 };
+
+// Finished files are served by the API route, because `next start` does not serve files added to public/ later.
+export const jobFileUrl = (id: string, shortId: string, ext: "mp4" | "vtt") => `/api/shorts/${id}/files/${id}-${shortId}.${ext}`;
 
 const jobFile = (id: string, root: string) => path.join(videoDir(id, root), "job.json");
 const resultFile = (id: string, root: string) => path.join(videoDir(id, root), "result.json");
@@ -135,8 +140,8 @@ function collectResult(id: string, sourceSeconds: number, root: string): Pipelin
       title: s.title,
       description: s.description,
       seconds: Math.min(round1(seconds), MAX_SHORT_SECONDS),
-      file: shortMediaUrl(id, s.id, "mp4"),
-      vtt: shortMediaUrl(id, s.id, "vtt"),
+      file: jobFileUrl(id, s.id, "mp4"),
+      vtt: jobFileUrl(id, s.id, "vtt"),
       cautions: s.keep.flatMap((k) => (k.caution ? [k.caution] : [])),
     });
   }
@@ -213,6 +218,61 @@ export async function startShortsJob(
   writeJob(saved.id, root, "queued", STEP_QUEUED);
   void enqueue(() => runPipeline(saved.id, options));
   return { ok: true, id: saved.id };
+}
+
+// A stream that errors as soon as the signal aborts, even if the source stalls.
+function abortable(source: ReadableStream, signal: AbortSignal): ReadableStream {
+  const reader = source.getReader();
+  const abort = new Promise<never>((_, reject) => {
+    const fail = () => reject(new Error("aborted"));
+    if (signal.aborted) fail();
+    else signal.addEventListener("abort", fail, { once: true });
+  });
+  abort.catch(() => reader.cancel().catch(() => undefined));
+  return new ReadableStream({
+    async pull(controller) {
+      const { done, value } = await Promise.race([reader.read(), abort]);
+      if (done) controller.close();
+      else controller.enqueue(value);
+    },
+    cancel: (reason) => reader.cancel(reason),
+  });
+}
+
+export type PullDeps = { open?: typeof openRecording; timeoutMs?: number };
+
+// Pull mode: returns the job id at once; the download and the pipeline run in the background.
+// The source URL is used only in memory: it is never written to a job, result file or log.
+export function startShortsJobFromUrl(
+  pull: PullRequest,
+  options: PipelineOptions = {},
+  pullDeps: PullDeps = {},
+): { ok: true; id: string } {
+  const root = options.root ?? process.cwd();
+  const id = newVideoId();
+  fs.mkdirSync(videoDir(id, root), { recursive: true });
+  writeJob(id, root, "queued", STEP_QUEUED);
+  const title = pull.title || pull.filename.replace(/\.[^.]*$/, "") || DEFAULT_TITLE;
+  void enqueue(async () => {
+    const failed = (error: string) => {
+      fs.rmSync(videoDir(id, root), { recursive: true, force: true });
+      fs.mkdirSync(videoDir(id, root), { recursive: true }); // keeps only job.json, no recording
+      writeJob(id, root, "failed", STEP_DOWNLOAD, error);
+    };
+    writeJob(id, root, "running", STEP_DOWNLOAD);
+    const signal = AbortSignal.timeout(pullDeps.timeoutMs ?? DOWNLOAD_TIMEOUT_MS);
+    try {
+      const opened = await (pullDeps.open ?? openRecording)(pull.sourceUrl, { signal });
+      if (!opened.ok) return failed(opened.error);
+      // The content type of a download is not trusted to be a media type; the extension decides.
+      const saved = await createVideoFromStream(title, pull.filename, "", opened.size, abortable(opened.body, signal), root, id);
+      if (!saved.ok) return failed(signal.aborted ? "The download took too long." : saved.error);
+    } catch {
+      return failed(signal.aborted ? "The download took too long." : "The recording could not be downloaded.");
+    }
+    return runPipeline(id, { ...options, terms: [...(options.terms ?? []), ...(pull.terms ?? [])] });
+  });
+  return { ok: true, id };
 }
 
 // Command-line entry: store a file from disk and run the whole pipeline to the end.

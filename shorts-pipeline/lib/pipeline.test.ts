@@ -86,8 +86,8 @@ describe("runPipeline", () => {
     const result = readResult("v-ok", root)!;
     expect(result.sourceSeconds).toBe(600);
     expect(result.shorts.map((s) => [s.id, s.hook, s.seconds, s.file, s.vtt, s.cautions])).toEqual([
-      ["s1", "H1", 37.5,"/videos/v-ok-s1.mp4", "/videos/v-ok-s1.vtt", ["Promises results"]],
-      ["s2", "H2", 60, "/videos/v-ok-s2.mp4", "/videos/v-ok-s2.vtt", []],
+      ["s1", "H1", 37.5, "/api/shorts/v-ok/files/v-ok-s1.mp4", "/api/shorts/v-ok/files/v-ok-s1.vtt", ["Promises results"]],
+      ["s2", "H2", 60, "/api/shorts/v-ok/files/v-ok-s2.mp4", "/api/shorts/v-ok/files/v-ok-s2.vtt", []],
     ]);
     expect(readJob("v-ok", root)).toMatchObject({ status: "done", step: "done" });
   });

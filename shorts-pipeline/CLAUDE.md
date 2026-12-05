@@ -281,3 +281,26 @@ out. Do not add or polish editor-desk UI. Existing desk pages may stay as they a
 - Ruling (after request 017 failed review three times): a caption page shorter than 3 frames
   that cannot be merged with a neighbour inside the character budget is allowed to stay as it
   is. No words may be dropped to avoid it. This can never be a blocking finding.
+
+## Hosted mode rules (request 018) — so the pipeline can run behind a public URL
+The local flow must keep working exactly as it does now when none of the new variables are set.
+- Shared secret: when `PIPELINE_TOKEN` is set, `POST /api/shorts` requires the header
+  `x-pipeline-token` with the same value (constant-time comparison); otherwise 401 with a
+  readable JSON error. `GET` routes stay open (they only expose job state and finished videos).
+  When the variable is not set, nothing changes. The token is never logged.
+- Pull mode: `POST /api/shorts` also accepts `content-type: application/json` with
+  `{ "sourceUrl": "https://…", "filename": "take-1.mov", "title"?: string, "terms"?: string[] }`.
+  The pipeline downloads the recording itself (https only, streamed to disk, the existing size
+  limit applies, 5 minute timeout, redirects followed at most 3 times, private/loopback hosts
+  refused) and then runs the same job. The URL is never logged or stored in result files
+  because it may carry a signature.
+- Serving finished files in production: `next start` does not serve files written to `public/`
+  after the build. Add `GET /api/shorts/<id>/files/<name>` that streams
+  `public/videos/<id>-<shortId>.mp4|.vtt` from disk with correct content type and HTTP Range
+  support (206), 404 for anything that does not match `^[a-z0-9-]+\.(mp4|vtt)$` or does not
+  belong to that job. `result.json` and the API responses use these URLs for `file` and `vtt`.
+- `PUBLIC_BASE_URL` (optional): when set, `file`/`vtt` in API responses are absolute URLs on it.
+- CORS stays `*` on these routes; `OPTIONS` allows the `x-pipeline-token`, `x-filename`,
+  `x-title`, `x-terms` and `content-type` headers.
+- Unit tests cover: token required/accepted/absent-variable, pull mode validation and refusal
+  of private hosts, file route name validation and Range. No test calls the network.

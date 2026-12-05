@@ -19,6 +19,7 @@ import {
 export const VIDEO_ID = /^[a-z0-9-]+$/;
 const SECONDS_PER_MINUTE = 60;
 const ID_BYTES = 6;
+export const newVideoId = () => `v-${randomBytes(ID_BYTES).toString("hex")}`;
 const MAX_EXT_LENGTH = 5;
 
 export type SegmentWord = { word: string; start: number; end: number };
@@ -94,6 +95,7 @@ export async function createVideoFromStream(
   declaredSize: number | null,
   body: ReadableStream | null,
   root = process.cwd(),
+  presetId?: string,
 ): Promise<SaveResult> {
   if (!title.trim()) return { ok: false, error: MISSING_TITLE, status: 400 };
   if (!body || declaredSize === 0) return { ok: false, error: MISSING_FILE, status: 400 };
@@ -103,7 +105,7 @@ export async function createVideoFromStream(
   if (declaredSize !== null && declaredSize > MAX_UPLOAD_BYTES) {
     return { ok: false, error: SIZE_LIMIT_MESSAGE, status: 413 };
   }
-  const id = `v-${randomBytes(ID_BYTES).toString("hex")}`;
+  const id = presetId ?? newVideoId();
   const rawExt = path.extname(filename).slice(1).toLowerCase().replace(/[^a-z0-9]/g, "");
   const ext = (rawExt || "bin").slice(0, MAX_EXT_LENGTH);
   const dir = videoDir(id, root);
