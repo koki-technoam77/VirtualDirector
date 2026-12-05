@@ -57,13 +57,64 @@ export function isTooThin(pages: Page[]): boolean {
   return pages.reduce((n, p) => n + p.text.replace(/\s/g, "").length, 0) < THIN_CHARS;
 }
 
-async function getHtml(url: string, fetcher: typeof fetch): Promise<string | null> {
+const FETCH_TIMEOUT_MS = 8000;
+const MAX_BODY_BYTES = 2_000_000;
+
+// 内部・自分自身を指しそうなURLは取りに行かない（DNS は引かない）
+function isAllowedUrl(raw: string): boolean {
+  let u: URL;
+  try { u = new URL(raw); } catch { return false; }
+  if (u.protocol !== "http:" && u.protocol !== "https:") return false;
+  const h = u.hostname.toLowerCase().replace(/\.$/, "");
+  if (h === "localhost" || /\.(localhost|local|internal)$/.test(h)) return false;
+  const v4 = h.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (v4) {
+    const [a, b] = [Number(v4[1]), Number(v4[2])];
+    if (a === 127 || a === 10 || a === 0 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || (a === 169 && b === 254)) return false;
+  }
+  if (h.startsWith("[")) {
+    const v6 = h.slice(1, -1);
+    if (v6 === "::1" || v6 === "::" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6)) return false;
+    const mapped = v6.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+    if (mapped) return isAllowedUrl(`http://${mapped[1]}/`);
+  }
+  return true;
+}
+
+// 上限のバイト数までだけ読む。超えたら読むのをやめ、そこまでを返す。
+async function readCapped(res: Response): Promise<string> {
+  if (!res.body) return (await res.text()).slice(0, MAX_BODY_BYTES);
+  const reader = res.body.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  while (total < MAX_BODY_BYTES) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    chunks.push(value);
+    total += value.byteLength;
+  }
+  if (total >= MAX_BODY_BYTES) await reader.cancel().catch(() => {});
+  const all = new Uint8Array(Math.min(total, MAX_BODY_BYTES));
+  let off = 0;
+  for (const c of chunks) {
+    const part = c.subarray(0, all.length - off);
+    all.set(part, off);
+    off += part.length;
+    if (off >= all.length) break;
+  }
+  return new TextDecoder().decode(all);
+}
+
+async function getHtml(url: string, fetcher: typeof fetch): Promise<{ html: string; finalUrl: string } | null> {
+  if (!isAllowedUrl(url)) return null;
   try {
-    const res = await fetcher(url, { redirect: "follow", headers: { Accept: "text/html" } });
+    const res = await fetcher(url, { redirect: "follow", headers: { Accept: "text/html" }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) });
     if (!res.ok) return null;
+    const finalUrl = res.url || url;
+    if (!isAllowedUrl(finalUrl)) return null;
     const type = res.headers.get("content-type") ?? "";
     if (type && !/html/i.test(type)) return null;
-    return await res.text();
+    return { html: await readCapped(res), finalUrl };
   } catch {
     return null;
   }
@@ -71,15 +122,15 @@ async function getHtml(url: string, fetcher: typeof fetch): Promise<string | nul
 
 // トップ + リンク先、合わせて10ページまで。取得できなかったページは飛ばす。
 export async function fetchSite(url: string, fetcher: typeof fetch = (...a) => fetch(...a)): Promise<Page[]> {
-  const topHtml = await getHtml(url, fetcher);
-  if (topHtml === null) return [];
-  const pages: Page[] = [{ url, text: extractText(topHtml) }];
-  // 断られるページがあるので、候補は多めに取って10ページに届くまで試す
-  for (const link of pickLinks(topHtml, url, MAX_PAGES * 3)) {
+  const top = await getHtml(url, fetcher);
+  if (top === null) return [];
+  const pages: Page[] = [{ url: top.finalUrl, text: extractText(top.html) }];
+  // 転送先のホストを基準にする。断られるページがあるので、候補は多めに取って10ページに届くまで試す
+  for (const link of pickLinks(top.html, top.finalUrl, MAX_PAGES * 3)) {
     if (pages.length >= MAX_PAGES) break;
-    const html = await getHtml(link, fetcher);
-    if (html === null) continue;
-    pages.push({ url: link, text: extractText(html) });
+    const got = await getHtml(link, fetcher);
+    if (got === null) continue;
+    pages.push({ url: got.finalUrl, text: extractText(got.html) });
   }
   return pages;
 }
