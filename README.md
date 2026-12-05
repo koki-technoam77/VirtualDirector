@@ -92,3 +92,12 @@ with status `failed` after 3 attempts: QA passed every time, but the reviewer re
 because it was not shown the QA results (criterion "tests and build pass" was unverifiable from the
 diff alone). The runner was then changed to pass QA output to the reviewer, the failed attempt's
 working-tree changes were discarded, and the request was run again; `factory/ledger.jsonl` holds that run.
+
+### Post-run edits to the evidence (disclosure)
+
+After the second smoke run the repository history was rewritten once to (a) set a neutral commit
+identity and (b) redact the local absolute path (it contained an OS username) from the ledger,
+dashboard and evidence files; `factory/lib/ledger.mjs` now redacts paths when writing. Redaction
+replaced only that path string with `<repo>`. Because history was rewritten, the commit hash in the
+ledger (`162e7d7`, recorded at run time) no longer exists; the same commit is
+`git log --grep "feat(000-smoke)"`. No other ledger content was changed.
