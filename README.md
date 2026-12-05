@@ -6,7 +6,8 @@
 
 - 元のメモ：[docs/idea-memo.md](docs/idea-memo.md)
 - 決めたことの記録：[docs/decisions.md](docs/decisions.md)
-- 設計書（下書き・承認待ち）：[docs/design.md](docs/design.md)
+- 設計書：[docs/design.md](docs/design.md)
+- 実装計画（タスクと分担）：[docs/plan.md](docs/plan.md)
 - 調べたこと：[docs/research.md](docs/research.md)
 
 ## 何を作るのか
@@ -79,6 +80,7 @@ docs/idea-memo.md    最初のアイデアメモ（原文のまま）
 docs/decisions.md    決めたことの記録
 docs/research.md     調べたこと（出典つき）
 docs/design.md       プロトタイプの設計書
+docs/plan.md         実装計画（16のタスクと分担）
 ```
 
 ## 進め方のお願い

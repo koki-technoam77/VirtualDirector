@@ -50,3 +50,17 @@
   - https://developers.google.com/youtube/v3/determine_quota_cost
 - チャンネルの登録者数は、上から3桁に丸められた値で返ります。非公開にしているチャンネルもあります。
   - https://developers.google.com/youtube/v3/docs/channels
+
+## 2026年に呼び出し方が変わったもの
+
+実装するときは、記憶ではなく下のページに従ってください。
+
+- **Gemini API** は Interactions API（`client.interactions.create`）が標準です。動画は `{"type": "video", "uri": ...}` で渡し、決まった形のJSONは `response_format` で指定します。アップロードしたファイルは1ファイル2GBまでで、48時間で消えます。
+  - https://ai.google.dev/gemini-api/docs/quickstart
+  - https://ai.google.dev/gemini-api/docs/structured-output
+  - https://ai.google.dev/gemini-api/docs/files
+- **Cloudflare Containers** は、Durable Object の `ctx.container.start()` で起動し、`exec()` で中のコマンドを動かします。
+  - https://developers.cloudflare.com/containers/get-started/
+  - https://developers.cloudflare.com/containers/api/durable-object-container/
+- **React Router** は、`create-cloudflare` で作ると v8 が入ります。
+  - https://developers.cloudflare.com/workers/framework-guides/web-apps/react-router/
