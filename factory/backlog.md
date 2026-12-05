@@ -1,1 +1,2 @@
 - [002-story-angles] If the transcript write succeeds and the article write fails, `writeDraftToRepo` leaves an orphaned transcript. A retry generates a new slug. Clean up the transcript created by the failed attempt.
+- [003-draft-from-angle] Holdout result unclear: Generation failure and retry (A model error or malformed reply returns a retry message before the file writer runs. The supplied action test stops after the failure, and the diff does not show whether getProposal retains the proposal after lookup.)
