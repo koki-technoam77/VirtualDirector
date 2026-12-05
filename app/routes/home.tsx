@@ -52,7 +52,7 @@ function Logo() {
 const REASONS = [
   {
     title: "何を話せばいいか、分からない",
-    text: "カメラを前にしても、何から話せばいいかが決まりません。考える時間も、相談できる担当者もいません。",
+    text: "カメラを前にしても、何から話せばいいかが決まりません。動画の知識も、割ける時間も、相談できる専任の担当者もいません。",
   },
   {
     title: "出来が良いのか、自分では分からない",
@@ -89,7 +89,7 @@ export default function Home() {
         {/* 1. ヒーロー */}
         <section className="mx-auto grid max-w-6xl items-center gap-14 px-5 pt-10 pb-20 sm:px-8 sm:pt-16 sm:pb-28 lg:grid-cols-[1.25fr_1fr] lg:gap-16">
           <div>
-            <p className="text-sm font-bold text-stone-600">クリニックとスモールビジネスのための</p>
+            <p className="text-sm font-bold text-stone-600">クリニックやスモールビジネスのオーナーの方へ</p>
             <h1 className="mt-5 text-[1.75rem] leading-[1.45] font-extrabold tracking-[0.01em] [font-feature-settings:'palt'] sm:text-5xl sm:leading-[1.35] lg:text-[3.4rem]">
               <span className="inline-block">動画を始めたいけれど、</span>
               <span className="inline-block">まだ始められていない</span>
@@ -159,7 +159,7 @@ export default function Home() {
             <Eyebrow dark>しくみ</Eyebrow>
             <h2 className={h2Class}>作るたびに、良くなっていきます</h2>
             <p className="mt-6 max-w-2xl leading-8 text-stone-300 sm:text-lg sm:leading-9">
-              切り出した動画は、同じ業種でよく見られている動画と比べて、主にAIが評価します。評価をもとに作り直し、もう一度評価します。
+              切り出した動画は、同じ業種でよく見られている動画と見比べながら、主にAIが評価します。評価をもとに作り直し、もう一度評価します。
             </p>
             <div className="mt-12">
               <RecutRounds />
@@ -211,7 +211,7 @@ export default function Home() {
 }
 
 const fieldClass =
-  "mt-2 block w-full rounded-xl border border-stone-300 bg-white px-4 py-3 text-base text-stone-900 placeholder:text-stone-500 focus:border-stone-900 focus:outline-2 focus:outline-offset-2 focus:outline-stone-900";
+  "mt-2 block w-full rounded-xl border border-stone-500 bg-white px-4 py-3 text-base text-stone-900 placeholder:text-stone-500 focus:border-stone-900 focus:outline-2 focus:outline-offset-2 focus:outline-stone-900";
 
 function StartForm() {
   const formProps = INTAKE_OPEN ? { method: "post" as const, action: "/api/projects" } : {};

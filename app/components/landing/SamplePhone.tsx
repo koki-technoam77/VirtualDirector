@@ -38,7 +38,7 @@ export function SamplePhone() {
         </div>
       </div>
       <figcaption className="mt-5 max-w-60 text-center text-sm leading-relaxed text-stone-600">
-        冒頭に見出し、下に字幕、いちばん下に再生の進み具合を示す線が入ります。
+        冒頭に見出し、下に字幕が入ります。いちばん下には、再生の進み具合がわかる細い線が出ます。
       </figcaption>
     </figure>
   );
