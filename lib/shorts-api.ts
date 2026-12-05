@@ -1,12 +1,13 @@
 import { isDeskEnabled } from "@/lib/desk";
 import { readJob, readResult, startShortsJob, type PipelineOptions } from "@/lib/pipeline";
+import { splitIds, switchOff } from "@/lib/shorts-cli";
 import { VIDEO_ID } from "@/lib/videos";
 
 // Local development API with no accounts: any local origin may call it.
 export const CORS_HEADERS = {
   "access-control-allow-origin": "*",
   "access-control-allow-methods": "GET, POST, OPTIONS",
-  "access-control-allow-headers": "content-type, x-filename, x-title",
+  "access-control-allow-headers": "content-type, x-filename, x-title, x-music, x-effects, x-music-off, x-effects-off",
 };
 
 const notFound = () => new Response(null, { status: 404 });
@@ -18,6 +19,8 @@ const decode = (v: string | null) => {
     return v ?? "";
   }
 };
+
+const isOff = (v: string | null) => v?.trim().toLowerCase() === "off";
 
 export function handleOptions(): Response {
   if (!isDeskEnabled()) return notFound();
@@ -38,7 +41,18 @@ export async function handleUpload(request: Request, options: PipelineOptions = 
       size: length === null ? null : Number(length),
       body: request.body,
     },
-    options,
+    {
+      ...options,
+      // `x-music: off` / `x-effects: off` switch that sound off for every short of this recording.
+      ...(isOff(h.get("x-music")) ? { music: false } : {}),
+      ...(isOff(h.get("x-effects")) ? { effects: false } : {}),
+      // `x-music-off: s2,s3` / `x-effects-off: s1` switch off for the named shorts only.
+      perShort: switchOff(
+        switchOff(options.perShort, "music", splitIds(h.get("x-music-off"))),
+        "effects",
+        splitIds(h.get("x-effects-off")),
+      ),
+    },
   );
   if (!saved.ok) return json({ error: saved.error }, saved.status);
   return json({ id: saved.id });

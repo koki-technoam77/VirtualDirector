@@ -37,17 +37,51 @@ export function audioFilter(r: TimeRange, i: number): string {
   );
 }
 
-// Joins the given ranges of one recording, in the given order, into a single mp4.
-export function joinSegments(sourcePath: string, ranges: TimeRange[], outPath: string): Promise<void> {
+// Speech loudness target; music and effects are mixed in later, under this level.
+export const LOUDNESS_LUFS = -14;
+const LOUDNESS_TRUE_PEAK_DB = -1.5;
+const LOUDNESS_RANGE_LU = 11;
+// dynaudnorm lifts softly spoken passages toward the average before loudnorm sets the overall level,
+// so no word sits far below -14 LUFS where a fixed-gain effect could cover it.
+const SOFT_WORD_MAX_GAIN_DB = 15;
+const SOFT_WORD_FRAME_MS = 200;
+export const loudnormFilter = () =>
+  `dynaudnorm=f=${SOFT_WORD_FRAME_MS}:g=15:m=${SOFT_WORD_MAX_GAIN_DB}:s=0,` +
+  `loudnorm=I=${LOUDNESS_LUFS}:TP=${LOUDNESS_TRUE_PEAK_DB}:LRA=${LOUDNESS_RANGE_LU}`;
+
+// A recording with no audio stream gets silence of the same length instead of failing the export.
+export function silentAudioFilter(r: TimeRange, i: number): string {
+  const { from, to } = frameRange(r);
+  const total = ((to - from) / OUTPUT_FPS).toFixed(AUDIO_DECIMALS);
+  return `anullsrc=r=48000:cl=stereo,atrim=end=${total},asetpts=PTS-STARTPTS[a${i}]`;
+}
+
+// The ffmpeg filter graph that joins the ranges and normalises the voice loudness.
+export function joinFilter(ranges: TimeRange[], hasAudio = true): string {
   const parts = ranges.map((r, i) => {
     const { from, to } = frameRange(r);
     return (
       `[0:v]fps=${OUTPUT_FPS},trim=start_frame=${from}:end_frame=${to},setpts=PTS-STARTPTS[v${i}];` +
-      audioFilter(r, i)
+      (hasAudio ? audioFilter(r, i) : silentAudioFilter(r, i))
     );
   });
   const inputs = ranges.map((_, i) => `[v${i}][a${i}]`).join("");
-  const filter = `${parts.join(";")};${inputs}concat=n=${ranges.length}:v=1:a=1[v][a]`;
+  return `${parts.join(";")};${inputs}concat=n=${ranges.length}:v=1:a=1[v][araw];[araw]${loudnormFilter()}[a]`;
+}
+
+// True unless ffprobe positively reports no audio stream.
+export function hasAudioStream(sourcePath: string): Promise<boolean> {
+  const args = ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", sourcePath];
+  return new Promise((resolve) => {
+    execFile("ffprobe", args, { timeout: FFMPEG_TIMEOUT_MS }, (err, out) => {
+      resolve(err ? true : String(out).trim().length > 0);
+    });
+  });
+}
+
+// Joins the given ranges of one recording, in the given order, into a single mp4.
+export async function joinSegments(sourcePath: string, ranges: TimeRange[], outPath: string): Promise<void> {
+  const filter = joinFilter(ranges, await hasAudioStream(sourcePath));
   const args = ["-y", "-i", sourcePath, "-filter_complex", filter, "-map", "[v]", "-map", "[a]", "-f", "mp4", outPath];
   return new Promise((resolve, reject) => {
     execFile("ffmpeg", args, { timeout: FFMPEG_TIMEOUT_MS }, (err) => {

@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 import {
   AbsoluteFill,
+  Audio,
   interpolate,
   OffthreadVideo,
   Sequence,
@@ -10,6 +11,7 @@ import {
   useVideoConfig,
 } from "remotion";
 import { endCardWindow, hookWindow, progressAt, telopRuns, zoomAt } from "../lib/effects";
+import { effectCues } from "../lib/sound";
 import { captionWindows, type CaptionSpan } from "../lib/telop";
 import type { TelopProps } from "./Root";
 import { theme } from "./theme";
@@ -127,11 +129,41 @@ const ProgressBar = ({ total }: { total: number }) => {
 
 const Picture = ({ videoFile, scale }: { videoFile: string; scale: number }) => (
   <AbsoluteFill style={{ transform: `scale(${scale})`, transformOrigin: "50% 50%" }}>
-    <OffthreadVideo src={staticFile(videoFile)} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+    <OffthreadVideo src={staticFile(videoFile)} volume={theme.voiceVolume} style={{ width: "100%", height: "100%", objectFit: "cover" }} />
   </AbsoluteFill>
 );
 
-const Scene = ({ videoFile, captions, durationInFrames, fps, hook, emphasis, channelName }: TelopProps) => {
+const Sfx = ({ file, at, volume }: { file: string; at: number; volume: number }) => (
+  <Sequence from={at} layout="none">
+    <Audio src={staticFile(file)} volume={volume} />
+  </Sequence>
+);
+
+const Sound = (p: TelopProps) => {
+  const cues = effectCues({
+    hook: p.hook,
+    channelName: p.channelName,
+    cutFrames: p.cutFrames ?? [],
+    totalFrames: p.durationInFrames,
+    fps: p.fps,
+    hookSeconds: theme.hookSeconds,
+    endCardSeconds: theme.endCardSeconds,
+    effects: !!p.effects,
+  });
+  return (
+    <>
+      {p.musicFile ? <Audio src={staticFile(p.musicFile)} volume={theme.musicVolume} loop /> : null}
+      {cues.pop !== null ? <Sfx file="sfx-pop.mp3" at={cues.pop} volume={theme.popVolume} /> : null}
+      {cues.whooshes.map((f) => (
+        <Sfx key={f} file="sfx-whoosh.mp3" at={f} volume={theme.whooshVolume} />
+      ))}
+      {cues.ding !== null ? <Sfx file="sfx-ding.mp3" at={cues.ding} volume={theme.dingVolume} /> : null}
+    </>
+  );
+};
+
+const Scene = (props: TelopProps) => {
+  const { videoFile, captions, durationInFrames, fps, hook, emphasis, channelName } = props;
   const frame = useCurrentFrame();
   const windows = captionWindows(captions, fps, durationInFrames);
   const scale = zoomAt(frame, windows, durationInFrames, theme.zoomMin, theme.zoomMax);
@@ -156,6 +188,7 @@ const Scene = ({ videoFile, captions, durationInFrames, fps, hook, emphasis, cha
         </Sequence>
       ) : null}
       <ProgressBar total={durationInFrames} />
+      <Sound {...props} />
     </AbsoluteFill>
   );
 };

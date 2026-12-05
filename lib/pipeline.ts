@@ -10,6 +10,7 @@ import {
   readShortSeconds,
   readShortPlan,
   renderShort,
+  setShortSound,
   shortMediaPath,
   shortMediaUrl,
   type PlanOptions,
@@ -50,6 +51,10 @@ export type PipelineDeps = {
   probe: (sourcePath: string) => Promise<number>;
 };
 export type PipelineOptions = PlanOptions & {
+  music?: boolean; // false: render every short without music
+  effects?: boolean; // false: render every short without pop, whoosh and ding
+  // Switches for single shorts by short id; they win over the global switches above.
+  perShort?: Record<string, { music?: boolean; effects?: boolean }>;
   root?: string;
   deps?: Partial<PipelineDeps>;
   onStep?: (step: string) => void;
@@ -164,6 +169,8 @@ export async function runPipeline(id: string, options: PipelineOptions = {}): Pr
 
     for (const s of readShortPlan(id, root)?.shorts ?? []) {
       enter(renderStep(s.id));
+      const sw = setShortSound(id, s.id, { music: options.music, effects: options.effects, ...options.perShort?.[s.id] }, root);
+      if (!sw.ok) return fail(sw.error);
       const made = await deps.render(id, s.id, root);
       if (!made.ok) return fail(made.error);
     }

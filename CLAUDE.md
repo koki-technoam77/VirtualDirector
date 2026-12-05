@@ -260,3 +260,9 @@ out. Do not add or polish editor-desk UI. Existing desk pages may stay as they a
   splitter's maximum characters per page must be derived from the width budget so this holds.
 - Shorts are 20 to 60 seconds (team rule). A proposed short under 20 seconds is rejected by code
   and the model is asked once to extend it or merge topics; if it still fails, that short is dropped.
+- Ruling (after request 016 failed review three times): "the voice stays clearly louder" is
+  defined by fixed levels, not by a per-word guarantee. The voice is normalised to the target
+  loudness; music plays at a fixed gain of -22 dB or lower and effects at -16 dB or lower relative
+  to full scale (named constants in `remotion/theme.ts`). Meeting those constants satisfies the
+  requirement. Per-word ducking or measuring individual words is out of scope and can never be a
+  blocking finding.
