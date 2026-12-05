@@ -1,0 +1,436 @@
+<!DOCTYPE html><html lang="ja"><head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Video Factory「② 提案」 — 第2ラウンド（番組表 × 予告編、色と書体の3案）</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin="">
+<link href="https://fonts.googleapis.com/css2?family=BIZ+UDPGothic:wght@400;700&amp;display=swap" rel="stylesheet">
+<style>
+  :root {
+    --x-ink: #1b1d21; --x-soft: #5f6670; --x-line: #e3e5e8; --x-bg: #f2f3f5; --x-surface: #fff; --x-focus: #1b1d21;
+    --x-font: 'Hiragino Kaku Gothic ProN', 'Noto Sans JP', system-ui, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--x-bg); color: var(--x-ink); font: 14px/1.6 var(--x-font); }
+  .x-wrap { max-width: 1200px; margin: 0 auto; padding: 0 20px; }
+  .x-head { background: var(--x-surface); border-bottom: 1px solid var(--x-line); }
+  .x-head h1 { font-size: 17px; margin: 0; padding-top: 18px; }
+  .x-head p { margin: 4px 0 0; color: var(--x-soft); font-size: 13px; }
+  .x-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .x-meta span { font-size: 12px; padding: 2px 8px; border-radius: 4px; background: var(--x-bg); color: var(--x-soft); }
+  .x-tabs { display: flex; gap: 2px; overflow-x: auto; margin-top: 12px; }
+  .x-tab { font: inherit; font-size: 13px; font-weight: 600; color: var(--x-soft); background: none; border: 0;
+           border-bottom: 2px solid transparent; padding: 10px 14px; white-space: nowrap; cursor: pointer; }
+  .x-tab[aria-selected="true"] { color: var(--x-ink); border-bottom-color: var(--x-ink); }
+  .x-tab:focus-visible { outline: 2px solid var(--x-focus); outline-offset: -2px; }
+  main { padding: 24px 0 48px; }
+  html.js .x-panel[hidden] { display: none; }
+  html:not(.js) .x-tabs { display: none; }
+  html:not(.js) .x-panel, html:not(.js) .x-panel[hidden] { display: block; margin-bottom: 56px; }
+  html:not(.js) .x-panel::before { content: attr(data-title); display: block; font-size: 20px; font-weight: 700; margin: 0 0 12px; }
+  .x-frame { background: var(--x-surface); border-radius: 10px; overflow: hidden;
+             box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 16px 40px -24px rgba(0,0,0,.3); }
+  .x-stage { position: relative; }
+  .x-rationale { display: grid; gap: 16px; grid-template-columns: 1fr; margin-top: 20px; }
+  @media (min-width: 860px) { .x-rationale { grid-template-columns: 1.3fr 1fr; } }
+  .x-rationale h2 { font-size: 18px; margin: 0 0 4px; }
+  .x-rationale p { margin: 0 0 8px; }
+  .x-rationale dl { margin: 0; display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; font-size: 13px; }
+  .x-rationale dt { font-weight: 700; }
+  .x-rationale dd { margin: 0; color: var(--x-soft); }
+  .x-rationale a { color: var(--x-ink); }
+  .x-card { background: var(--x-surface); border: 1px solid var(--x-line); border-radius: 8px; padding: 14px 16px; }
+  .x-swatches { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 0; }
+  .x-swatches span { display: inline-flex; flex-direction: column; font-size: 11px; color: var(--x-soft); }
+  .x-swatches i { display: block; width: 72px; height: 36px; border-radius: 4px; border: 1px solid var(--x-line); margin-bottom: 4px; }
+  footer { color: var(--x-soft); font-size: 12px; padding: 0 0 32px; }
+  @media (prefers-reduced-motion: reduce) { .x-stage *, .x-stage *::before, .x-stage *::after { animation: none !important; transition: none !important; } }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+  /* ===== 共通の骨格（3つの組み合わせで同じ。変えるのは色と書体の値だけ） ===== */
+  .pv { background: var(--bg); color: var(--ink); font-family: var(--font); font-size: 15px; line-height: 1.75; padding: 28px 36px 36px; word-break: auto-phrase; }
+  .pv .crumb { display: flex; justify-content: space-between; gap: 16px; font-size: 13px; color: var(--soft); border-bottom: 1px solid var(--line); padding-bottom: 12px; }
+  .pv .crumb b { color: var(--ink); }
+  .pv h2 { font-family: var(--head); font-size: 26px; font-weight: var(--headW); margin: 24px 0 6px; display: flex; align-items: center; gap: 12px; }
+  .pv h2 .bar { width: 24px; height: 4px; border-radius: 2px; background: var(--y); display: var(--barShow); }
+  .pv .lead { margin: 0 0 22px; color: var(--soft); max-width: 46em; font-size: 14px; }
+  .pv .board { background: var(--board); border-radius: var(--boardR); border: var(--boardB); padding: var(--boardP); }
+  .pv .grid { display: grid; grid-template-columns: 172px repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(5, auto); border-top: var(--gridTop); }
+  .pv .col { display: grid; grid-row: 1 / span 5; grid-template-rows: subgrid; border-left: 1px solid var(--line); }
+  .pv .col.labels { border-left: 0; }
+  .pv .cell { padding: 14px 18px; border-bottom: 1px solid var(--line); }
+  .pv .cell:last-child { border-bottom: 0; }
+  .pv .labels .cell { padding-left: 0; font-size: 13px; font-weight: 700; color: var(--soft); }
+  .pv .head { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-top: 18px; padding-bottom: 20px; }
+  .pv .num { font-size: 13px; font-weight: 700; color: var(--soft); align-self: flex-start; }
+  .pv .col.chosen { background: var(--tint); box-shadow: inset 0 5px 0 var(--ink); }
+  .pv .decided .btn { background: transparent; color: var(--ink); border-color: var(--line2); font-weight: 500; }
+  .pv .col.chosen .num { color: var(--ink); }
+  /* 仕上がりの見本：shorts-pipeline/remotion/theme.ts の見た目をそのまま縮小（どの組み合わせでも同じ） */
+  .pv .phone { position: relative; width: 216px; aspect-ratio: 9/16; border-radius: 18px; overflow: hidden; flex: none;
+               background: linear-gradient(180deg, #2b2b2b 0%, #1f1f1f 55%, #262626 100%); outline: 1px solid var(--phoneEdge);
+               font-family: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif; }
+  .pv .hook { position: absolute; left: 12px; right: 12px; top: 14%; text-align: center; font-weight: 900; font-size: 19.5px; line-height: 1.3;
+              color: #fff; -webkit-text-stroke: 1.6px #111; paint-order: stroke fill; text-wrap: balance; }
+  .pv .vf { position: absolute; inset: 40% 26px 37%; border: 1px dashed #5a5a5a; border-radius: 6px; display: grid; place-items: center; text-align: center;
+            font-size: 11.5px; line-height: 1.5; color: #c4c4c4; padding: 4px; }
+  .pv .telop { position: absolute; left: 10px; right: 10px; bottom: 15%; text-align: center; font-weight: 900; font-size: 15px; line-height: 1.3;
+               color: #fff; -webkit-text-stroke: 1.4px #111; paint-order: stroke fill; text-wrap: balance; }
+  .pv .telop em { font-style: normal; color: #ffd400; }
+  .pv .pbar { position: absolute; left: 0; right: 0; bottom: 0; height: 4px; background: rgba(255,255,255,.25); }
+  .pv .pbar i { display: block; height: 100%; width: 22%; background: #ffd400; }
+  .pv .btn { font: inherit; font-weight: 700; font-size: 15px; border-radius: 999px; padding: 10px 26px; cursor: pointer;
+             background: var(--btnBg); color: var(--btnFg); border: 2px solid var(--btnBorder); }
+  .pv .btn:hover { filter: brightness(.94); }
+  .pv .btn:focus-visible, .pv summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
+  .pv .picked { font-weight: 700; display: flex; gap: 8px; align-items: center; margin: 0; padding: 10px 0; }
+  .pv .picked i { width: 22px; height: 22px; border-radius: 50%; background: var(--y); color: #111; display: inline-flex; align-items: center; justify-content: center; font-style: normal; font-size: 12px; }
+  .pv .why { margin: 0; font-size: 14px; }
+  .pv .matrix { list-style: none; margin: 0; padding: 0; }
+  .pv .matrix li { display: flex; align-items: center; justify-content: space-between; height: 28px; font-size: 13px; border-bottom: 1px dashed var(--line); }
+  .pv .matrix li:last-child { border-bottom: 0; }
+  .pv .labels .matrix li { color: var(--ink); font-weight: 400; white-space: nowrap; }
+  .pv .dot { width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid var(--dotOff); flex: none; }
+  .pv .dot.on { background: var(--dotOn); border-color: var(--dotOn); }
+  .pv .matrix .lab { display: none; }
+  .pv ol.points { margin: 0; padding-left: 1.3em; font-size: 14px; }
+  .pv ol.points li + li { margin-top: 4px; }
+  .pv details summary { cursor: pointer; font-weight: 700; font-size: 14px; list-style: none; display: flex; justify-content: space-between; }
+  .pv details summary::-webkit-details-marker { display: none; }
+  .pv details summary::after { content: '＋'; color: var(--soft); }
+  .pv details[open] summary::after { content: '－'; }
+  .pv .script { margin: 10px 0 0; padding-left: 1.4em; font-size: 14px; }
+  .pv .script li + li { margin-top: 8px; }
+  .pv .src { display: block; margin-top: 4px; font-size: 12px; color: var(--soft); background: var(--panel); padding: 6px 8px; border-radius: 4px; }
+  .pv .src a { color: var(--ink); }
+  .pv .next { margin: 18px 0 0; font-size: 13px; color: var(--soft); }
+  .pv .sample { font-size: 12px; color: var(--soft); }
+  @media (max-width: 760px) {
+    .pv { padding: 18px 16px 28px; }
+    .pv h2 { font-size: 22px; }
+    .pv .crumb { flex-direction: column; gap: 2px; }
+    .pv .board { padding: 0; border: 0; background: none; }
+    .pv .grid { display: flex; overflow-x: auto; scroll-snap-type: x mandatory; gap: 10px; border-top: 0; padding-bottom: 8px; }
+    .pv .col { display: block; flex: 0 0 80%; scroll-snap-align: start; border: 1px solid var(--line); border-top: var(--gridTop); background: var(--board); border-radius: var(--colR); }
+    .pv .col.labels { display: none; }
+    .pv .cell[data-label]::before { content: attr(data-label); display: block; font-size: 12px; font-weight: 700; color: var(--soft); margin-bottom: 4px; }
+    .pv .matrix .lab { display: inline; }
+    .pv .matrix li.off { display: none; }
+    .pv .col .matrix { margin-top: 0 !important; }
+    .pv .telop { left: 6px; right: 6px; font-size: 13px; }
+    .pv .phone { width: 168px; }
+  }
+
+  /* ===== 組み合わせ1 · 白 ===== */
+  .p1 { --bg: #ffffff; --ink: #15171a; --soft: #555c66; --line: #dde1e6; --panel: #f4f5f7; --board: transparent; --boardR: 0; --boardB: 0; --boardP: 0; --colR: 0;
+        --tint: #fff3b0; --line2: #b9bfc7; --y: #ffd400; --barShow: none; --gridTop: 2px solid #15171a;
+        --btnBg: #15171a; --btnFg: #fff; --btnBorder: #15171a; --dotOn: #15171a; --dotOff: #6b7280; --phoneEdge: transparent;
+        --font: 'BIZ UDPGothic', sans-serif; --head: 'BIZ UDPGothic', sans-serif; --headW: 700; }
+  /* ===== 組み合わせ2 · 黒 ===== */
+  .p2 { --bg: #121212; --ink: #f2f2f2; --soft: #a9a9a9; --line: #2f2f2f; --panel: #1e1e1e; --board: transparent; --boardR: 0; --boardB: 0; --boardP: 0; --colR: 0;
+        --tint: #2c2814; --line2: #555; --y: #ffd400; --barShow: none; --gridTop: 1px solid #2f2f2f;
+        --btnBg: #ffd400; --btnFg: #111; --btnBorder: #ffd400; --dotOn: #ffd400; --dotOff: #8a8a8a; --phoneEdge: #3a3a3a;
+        --font: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif; --head: 'Hiragino Sans', sans-serif; --headW: 800; }
+  /* ===== 組み合わせ3 · 石 ===== */
+  .p3 { --bg: #fafaf9; --ink: #1c1917; --soft: #57534e; --line: #e7e5e4; --panel: #f5f5f4; --board: #ffffff; --boardR: 24px; --boardB: 1px solid #e7e5e4; --boardP: 8px 24px; --colR: 24px;
+        --tint: #fff3b0; --line2: #d6d3d1; --y: #ffd400; --barShow: block; --gridTop: 0;
+        --btnBg: #ffd400; --btnFg: #0c0a09; --btnBorder: #ffd400; --dotOn: #1c1917; --dotOff: #78716c; --phoneEdge: transparent;
+        --font: 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', sans-serif; --head: 'Hiragino Sans', sans-serif; --headW: 700; }
+  .p3 .board { margin: 0 -24px; }
+  @media (max-width: 760px) { .p3 .board { margin: 0; } }
+</style>
+</head>
+<body>
+  <header class="x-head">
+    <div class="x-wrap">
+      <h1>Video Factory「② 提案」 — 第2ラウンド</h1>
+      <p>第1ラウンドの「1 番組表」と「3 予告編」を合わせた形です。3つの案を横に並べ、それぞれの列の頭に、仕上がりの姿（縦長の画面に見出しと字幕）を置きました。骨格は3つとも同じで、色と書体だけを変えています。</p>
+      <div class="x-meta">
+        <span>1方向 · 色と書体の3案</span>
+        <span>動画を始めていないクリニック・スモールビジネスのオーナー</span>
+        <span>2026-12-05</span>
+        <span>案の中身はサンプル（架空の歯科医院）</span>
+      </div>
+      <div class="x-tabs" role="tablist" aria-label="色と書体の組み合わせ">
+        <button class="x-tab" role="tab" id="tab-p1" data-tab="p1" aria-selected="true" aria-controls="panel-p1">1 · 白（表の道具）</button>
+        <button class="x-tab" role="tab" id="tab-p2" data-tab="p2" aria-selected="false" aria-controls="panel-p2" tabindex="-1">2 · 黒（試写室）</button>
+        <button class="x-tab" role="tab" id="tab-p3" data-tab="p3" aria-selected="false" aria-controls="panel-p3" tabindex="-1">3 · 石（今のアプリの延長）</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="x-wrap">
+    <section class="x-panel" role="tabpanel" id="panel-p1" data-panel="p1" data-title="1 · 白（表の道具）" aria-labelledby="tab-p1">
+      <div class="x-frame"><div class="x-stage pv p1" id="p1">
+    <div class="crumb"><span><b>Video Factory</b>　動画づくりの進み具合</span><span>対象のサイト：https://ex-shika.example/　<span class="sample">（サンプル）</span></span></div>
+    <h2><span class="bar" aria-hidden="true"></span>② 提案</h2><p class="lead">撮るとよい動画の案です。1つ選んで<span style="white-space:nowrap">「これを撮る」</span>を押してください。台本のうち事実を述べる文は、サイトの文と照らし合わせて確かめています。確かめられなかった文は、台本から外しています。</p>
+    <div class="board"><div class="grid "><div class="col labels" aria-hidden="true">
+    <div class="cell " data-label=""></div><div class="cell " data-label="">勧める理由</div>
+    <div class="cell " data-label="">効く採点項目<ul class="matrix" style="margin-top:6px"><li>冒頭の引き</li><li>メッセージの絞り込み</li><li>テンポ</li><li>字幕</li><li>信頼感</li><li>行動の呼びかけ</li></ul></div>
+    <div class="cell " data-label="">話すこと</div><div class="cell " data-label="">台本</div></div><div class="col " role="group" aria-label="案 1">
+    <div class="cell head" data-label=""><span class="num">案 1</span>
+      <h3 class="sr">仕事帰りに寄れる歯医者です</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">仕事帰りに寄れる歯医者です</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">お<em>仕事帰り</em>の歯医者、あきらめていませんか。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="0" data-pv="p1">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「診療時間」のページに、平日は20時まで診療していると書かれています。働いている人が通いやすいという点は最初の3秒で見る理由になり、最後の予約の呼びかけにもつながります。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="on"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="on"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">テンポ</span><span class="sr">テンポ：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">信頼感</span><span class="sr">信頼感：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：効く</span><span class="dot on" aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>平日は夜8時まで診療していること</li><li>土曜日は午前中だけ開いていること</li><li>予約はホームページから取れること</li><li>仕事帰りに来る患者さんについて、ご自身の言葉で</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>お仕事帰りの歯医者、あきらめていませんか。</li><li>当院は平日、夜8時まで診療しています。<span class="src">もとにした文：「平日20時まで診療しています」<br><a href="https://ex-shika.example/hours">ex-shika.example/hours</a></span></li><li>土曜日は午前中だけ開いています。<span class="src">もとにした文：「土曜は午前のみです」<br><a href="https://ex-shika.example/hours">ex-shika.example/hours</a></span></li><li>予約は、ホームページからいつでも取れます。<span class="src">もとにした文：「Web予約は24時間受け付けています」<br><a href="https://ex-shika.example/reserve">ex-shika.example/reserve</a></span></li><li>気になるところがあれば、まずは一度ご相談ください。</li></ol></details></div>
+  </div><div class="col " role="group" aria-label="案 2">
+    <div class="cell head" data-label=""><span class="num">案 2</span>
+      <h3 class="sr">院長が話す、はじめての検診の流れ</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">院長が話す、はじめての検診の流れ</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">はじめまして、<em>院長</em>の山本です。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="1" data-pv="p1">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「初めての方へ」のページに、初診では検査と説明に時間をとると書かれています。院長本人が流れを話すと人柄と専門性が伝わり、はじめての人の不安に答えられます。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="off"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">テンポ</span><span class="sr">テンポ：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">信頼感</span><span class="sr">信頼感：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：—</span><span class="dot " aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>院長の名前と、どんな歯医者でありたいか</li><li>初診の日にすること</li><li>検査のあとに説明の時間をとること</li><li>はじめての人に伝えたいひと言</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>はじめまして、院長の山本です。<span class="src">もとにした文：「院長 山本一郎」<br><a href="https://ex-shika.example/about">ex-shika.example/about</a></span></li><li>はじめて来られた日は、まずお口の中の検査をします。<span class="src">もとにした文：「初診ではお口全体の検査を行います」<br><a href="https://ex-shika.example/first">ex-shika.example/first</a></span></li><li>検査のあとは、写真を見ながら治療の方針をご説明します。<span class="src">もとにした文：「検査結果を画像でお見せしながら、治療方針をご説明します」<br><a href="https://ex-shika.example/first">ex-shika.example/first</a></span></li><li>分からないことは、その場で何でも聞いてください。</li><li>はじめての方も、どうぞ安心してお越しください。</li></ol></details></div>
+  </div><div class="col " role="group" aria-label="案 3">
+    <div class="cell head" data-label=""><span class="num">案 3</span>
+      <h3 class="sr">受付から診療室まで、院内を歩いて案内</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">受付から診療室まで、院内を歩いて案内</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">今日は、<em>院内</em>をご案内します。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="2" data-pv="p1">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「医院紹介」のページに、診療室がすべて個室だと書かれています。歩きながら見せると場面が次々に変わってテンポが出て、個室であることも映像で伝わります。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="on"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">テンポ</span><span class="sr">テンポ：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">信頼感</span><span class="sr">信頼感：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：—</span><span class="dot " aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>入口と受付</li><li>待合室の様子</li><li>個室の診療室</li><li>帰りに次の予約を取る場所</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>今日は、院内をご案内します。</li><li>こちらが受付です。</li><li>診療室は、すべて個室になっています。<span class="src">もとにした文：「診療室はすべて個室です」<br><a href="https://ex-shika.example/clinic">ex-shika.example/clinic</a></span></li><li>周りを気にせず、相談していただけます。</li><li>次回のご予約は、お帰りの際に受付でどうぞ。</li></ol></details></div>
+  </div></div></div>
+    <p class="next">② で撮る案を選ぶと、ここから動画を送れるようになります。</p>
+    <p class="sample">縦長の画面の見出しと字幕は、案の名前と台本の1文目から作ったサンプルです。</p></div></div>
+      <div class="x-rationale">
+        <div>
+          <h2>白（表の道具）</h2>
+          <p>白い紙に黒い表。色を持つのは、仕上がりの見本（暗い縦長の画面と黄色の字幕）と、選んだ列の黄色だけ。表は「比べる道具」として静かにし、色は「完成する動画」の側に集める考え方です。</p>
+          <div class="x-swatches">
+            <span><i style="background:#ffffff"></i>地 #ffffff</span><span><i style="background:#15171a"></i>文字・ボタン #15171a</span>
+            <span><i style="background:#555c66"></i>補足 #555c66</span><span><i style="background:#dde1e6"></i>罫線 #dde1e6</span>
+            <span><i style="background:#fff6c2"></i>選んだ列 #fff6c2</span><span><i style="background:#ffd400"></i>強調 #ffd400</span>
+          </div>
+        </div>
+        <div class="x-card">
+          <dl>
+            <dt>色の役割</dt><dd>地は白、文字とボタンは墨。黄 #ffd400 は字幕の強調語・進捗バー・選んだ列の背景の3か所だけ。点の表は墨の塗りと灰の輪。</dd>
+            <dt>配分</dt><dd>白がほぼ全面。暗い面は見本の3枚（画面の1割ほど）。黄は選ぶまで見本の中にしか出ない。</dd>
+            <dt>書体</dt><dd>オーナーは小さな表で項目名と短い文を読み比べるので、字形の区別がはっきりした書体が要る。BIZ UDPゴシック（モリサワのUD書体、Google Fonts で配信）は、ふところが広く、濁点や数字が詰まって見えない。代わりに今のヒラギノも考えたが、表の中で太字と細字の差が出にくかった。見本の中の文字だけは、完成動画と同じヒラギノ角ゴ W9。</dd>
+            <dt>トレードオフ</dt><dd>いちばん落ち着いて読めるが、アプリの他の段（石色・角丸のカード）と調子が変わる。採るなら ① 調査 や ③ 撮影 も白い表の調子に寄せる必要がある。</dd>
+            <dt>根拠</dt><dd>第1ラウンドの批評で「いちばん選びやすい」とされた 1 番組表の色をそのまま使用。NHK 番組表・NYT Cooking の白地と黒い罫線。</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="x-panel" role="tabpanel" id="panel-p2" data-panel="p2" data-title="2 · 黒（試写室）" aria-labelledby="tab-p2" hidden="">
+      <div class="x-frame"><div class="x-stage pv p2" id="p2">
+    <div class="crumb"><span><b>Video Factory</b>　動画づくりの進み具合</span><span>対象のサイト：https://ex-shika.example/　<span class="sample">（サンプル）</span></span></div>
+    <h2><span class="bar" aria-hidden="true"></span>② 提案</h2><p class="lead">撮るとよい動画の案です。1つ選んで<span style="white-space:nowrap">「これを撮る」</span>を押してください。台本のうち事実を述べる文は、サイトの文と照らし合わせて確かめています。確かめられなかった文は、台本から外しています。</p>
+    <div class="board"><div class="grid "><div class="col labels" aria-hidden="true">
+    <div class="cell " data-label=""></div><div class="cell " data-label="">勧める理由</div>
+    <div class="cell " data-label="">効く採点項目<ul class="matrix" style="margin-top:6px"><li>冒頭の引き</li><li>メッセージの絞り込み</li><li>テンポ</li><li>字幕</li><li>信頼感</li><li>行動の呼びかけ</li></ul></div>
+    <div class="cell " data-label="">話すこと</div><div class="cell " data-label="">台本</div></div><div class="col " role="group" aria-label="案 1">
+    <div class="cell head" data-label=""><span class="num">案 1</span>
+      <h3 class="sr">仕事帰りに寄れる歯医者です</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">仕事帰りに寄れる歯医者です</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">お<em>仕事帰り</em>の歯医者、あきらめていませんか。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="0" data-pv="p2">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「診療時間」のページに、平日は20時まで診療していると書かれています。働いている人が通いやすいという点は最初の3秒で見る理由になり、最後の予約の呼びかけにもつながります。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="on"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="on"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">テンポ</span><span class="sr">テンポ：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">信頼感</span><span class="sr">信頼感：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：効く</span><span class="dot on" aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>平日は夜8時まで診療していること</li><li>土曜日は午前中だけ開いていること</li><li>予約はホームページから取れること</li><li>仕事帰りに来る患者さんについて、ご自身の言葉で</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>お仕事帰りの歯医者、あきらめていませんか。</li><li>当院は平日、夜8時まで診療しています。<span class="src">もとにした文：「平日20時まで診療しています」<br><a href="https://ex-shika.example/hours">ex-shika.example/hours</a></span></li><li>土曜日は午前中だけ開いています。<span class="src">もとにした文：「土曜は午前のみです」<br><a href="https://ex-shika.example/hours">ex-shika.example/hours</a></span></li><li>予約は、ホームページからいつでも取れます。<span class="src">もとにした文：「Web予約は24時間受け付けています」<br><a href="https://ex-shika.example/reserve">ex-shika.example/reserve</a></span></li><li>気になるところがあれば、まずは一度ご相談ください。</li></ol></details></div>
+  </div><div class="col " role="group" aria-label="案 2">
+    <div class="cell head" data-label=""><span class="num">案 2</span>
+      <h3 class="sr">院長が話す、はじめての検診の流れ</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">院長が話す、はじめての検診の流れ</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">はじめまして、<em>院長</em>の山本です。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="1" data-pv="p2">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「初めての方へ」のページに、初診では検査と説明に時間をとると書かれています。院長本人が流れを話すと人柄と専門性が伝わり、はじめての人の不安に答えられます。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="off"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">テンポ</span><span class="sr">テンポ：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">信頼感</span><span class="sr">信頼感：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：—</span><span class="dot " aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>院長の名前と、どんな歯医者でありたいか</li><li>初診の日にすること</li><li>検査のあとに説明の時間をとること</li><li>はじめての人に伝えたいひと言</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>はじめまして、院長の山本です。<span class="src">もとにした文：「院長 山本一郎」<br><a href="https://ex-shika.example/about">ex-shika.example/about</a></span></li><li>はじめて来られた日は、まずお口の中の検査をします。<span class="src">もとにした文：「初診ではお口全体の検査を行います」<br><a href="https://ex-shika.example/first">ex-shika.example/first</a></span></li><li>検査のあとは、写真を見ながら治療の方針をご説明します。<span class="src">もとにした文：「検査結果を画像でお見せしながら、治療方針をご説明します」<br><a href="https://ex-shika.example/first">ex-shika.example/first</a></span></li><li>分からないことは、その場で何でも聞いてください。</li><li>はじめての方も、どうぞ安心してお越しください。</li></ol></details></div>
+  </div><div class="col " role="group" aria-label="案 3">
+    <div class="cell head" data-label=""><span class="num">案 3</span>
+      <h3 class="sr">受付から診療室まで、院内を歩いて案内</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">受付から診療室まで、院内を歩いて案内</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">今日は、<em>院内</em>をご案内します。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="2" data-pv="p2">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「医院紹介」のページに、診療室がすべて個室だと書かれています。歩きながら見せると場面が次々に変わってテンポが出て、個室であることも映像で伝わります。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="on"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">テンポ</span><span class="sr">テンポ：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">信頼感</span><span class="sr">信頼感：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：—</span><span class="dot " aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>入口と受付</li><li>待合室の様子</li><li>個室の診療室</li><li>帰りに次の予約を取る場所</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>今日は、院内をご案内します。</li><li>こちらが受付です。</li><li>診療室は、すべて個室になっています。<span class="src">もとにした文：「診療室はすべて個室です」<br><a href="https://ex-shika.example/clinic">ex-shika.example/clinic</a></span></li><li>周りを気にせず、相談していただけます。</li><li>次回のご予約は、お帰りの際に受付でどうぞ。</li></ol></details></div>
+  </div></div></div>
+    <p class="next">② で撮る案を選ぶと、ここから動画を送れるようになります。</p>
+    <p class="sample">縦長の画面の見出しと字幕は、案の名前と台本の1文目から作ったサンプルです。</p></div></div>
+      <div class="x-rationale">
+        <div>
+          <h2>黒（試写室）</h2>
+          <p>画面全体を暗くして、試写室で3本の予告編を見比べる雰囲気にする。見本の画面が地に溶け込み、字幕の黄色がいちばん明るい色になります。黄色はボタンと点の表にも広げ、「黄＝動画づくりの操作」と一本化します。</p>
+          <div class="x-swatches">
+            <span><i style="background:#121212"></i>地 #121212</span><span><i style="background:#f2f2f2"></i>文字 #f2f2f2</span>
+            <span><i style="background:#a9a9a9"></i>補足 #a9a9a9</span><span><i style="background:#2f2f2f"></i>罫線 #2f2f2f</span>
+            <span><i style="background:#1f1c0b"></i>選んだ列 #1f1c0b</span><span><i style="background:#ffd400"></i>強調・ボタン #ffd400</span>
+          </div>
+        </div>
+        <div class="x-card">
+          <dl>
+            <dt>色の役割</dt><dd>地は黒に近い灰、文字は白に近い灰。黄 #ffd400 は字幕・進捗バー・ボタン・効く項目の点・選んだ列の上の線。</dd>
+            <dt>配分</dt><dd>暗い面がほぼ全面。黄は点・ボタン・字幕に散らばり、画面の数%。明るさの差が大きいので、黄の小さな面でも目に入る。</dd>
+            <dt>書体</dt><dd>見本の字幕と表の文字を同じ家族にそろえたいので、ヒラギノ角ゴ（完成動画の書体）を本文 W3〜W6、見出し W8 で使う。暗い地では細い字がにじんで見えるので、本文は 15px・行間 1.75 を下回らない。BIZ UDPゴシックは暗い地だと字面が小さく見え、見本の字幕と別の声に聞こえたので外した。</dd>
+            <dt>トレードオフ</dt><dd>見本がいちばん引き立ち、印象も強い。そのかわり長い文（勧める理由・台本）は白地より読み疲れしやすく、アプリの他の段が白いままだと、ここだけ急に暗くなる。</dd>
+            <dt>根拠</dt><dd>第1ラウンドの 3 予告編の舞台 #121212。Linear の暗い地でラベルを弱くする扱い。動画編集アプリが暗い画面を使う慣習（CapCut など）。</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+
+    <section class="x-panel" role="tabpanel" id="panel-p3" data-panel="p3" data-title="3 · 石（今のアプリの延長）" aria-labelledby="tab-p3" hidden="">
+      <div class="x-frame"><div class="x-stage pv p3" id="p3">
+    <div class="crumb"><span><b>Video Factory</b>　動画づくりの進み具合</span><span>対象のサイト：https://ex-shika.example/　<span class="sample">（サンプル）</span></span></div>
+    <h2><span class="bar" aria-hidden="true"></span>② 提案</h2><p class="lead">撮るとよい動画の案です。1つ選んで<span style="white-space:nowrap">「これを撮る」</span>を押してください。台本のうち事実を述べる文は、サイトの文と照らし合わせて確かめています。確かめられなかった文は、台本から外しています。</p>
+    <div class="board"><div class="grid "><div class="col labels" aria-hidden="true">
+    <div class="cell " data-label=""></div><div class="cell " data-label="">勧める理由</div>
+    <div class="cell " data-label="">効く採点項目<ul class="matrix" style="margin-top:6px"><li>冒頭の引き</li><li>メッセージの絞り込み</li><li>テンポ</li><li>字幕</li><li>信頼感</li><li>行動の呼びかけ</li></ul></div>
+    <div class="cell " data-label="">話すこと</div><div class="cell " data-label="">台本</div></div><div class="col " role="group" aria-label="案 1">
+    <div class="cell head" data-label=""><span class="num">案 1</span>
+      <h3 class="sr">仕事帰りに寄れる歯医者です</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">仕事帰りに寄れる歯医者です</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">お<em>仕事帰り</em>の歯医者、あきらめていませんか。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="0" data-pv="p3">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「診療時間」のページに、平日は20時まで診療していると書かれています。働いている人が通いやすいという点は最初の3秒で見る理由になり、最後の予約の呼びかけにもつながります。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="on"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="on"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">テンポ</span><span class="sr">テンポ：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">信頼感</span><span class="sr">信頼感：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：効く</span><span class="dot on" aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>平日は夜8時まで診療していること</li><li>土曜日は午前中だけ開いていること</li><li>予約はホームページから取れること</li><li>仕事帰りに来る患者さんについて、ご自身の言葉で</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>お仕事帰りの歯医者、あきらめていませんか。</li><li>当院は平日、夜8時まで診療しています。<span class="src">もとにした文：「平日20時まで診療しています」<br><a href="https://ex-shika.example/hours">ex-shika.example/hours</a></span></li><li>土曜日は午前中だけ開いています。<span class="src">もとにした文：「土曜は午前のみです」<br><a href="https://ex-shika.example/hours">ex-shika.example/hours</a></span></li><li>予約は、ホームページからいつでも取れます。<span class="src">もとにした文：「Web予約は24時間受け付けています」<br><a href="https://ex-shika.example/reserve">ex-shika.example/reserve</a></span></li><li>気になるところがあれば、まずは一度ご相談ください。</li></ol></details></div>
+  </div><div class="col " role="group" aria-label="案 2">
+    <div class="cell head" data-label=""><span class="num">案 2</span>
+      <h3 class="sr">院長が話す、はじめての検診の流れ</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">院長が話す、はじめての検診の流れ</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">はじめまして、<em>院長</em>の山本です。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="1" data-pv="p3">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「初めての方へ」のページに、初診では検査と説明に時間をとると書かれています。院長本人が流れを話すと人柄と専門性が伝わり、はじめての人の不安に答えられます。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="off"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">テンポ</span><span class="sr">テンポ：—</span><span class="dot " aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">信頼感</span><span class="sr">信頼感：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：—</span><span class="dot " aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>院長の名前と、どんな歯医者でありたいか</li><li>初診の日にすること</li><li>検査のあとに説明の時間をとること</li><li>はじめての人に伝えたいひと言</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>はじめまして、院長の山本です。<span class="src">もとにした文：「院長 山本一郎」<br><a href="https://ex-shika.example/about">ex-shika.example/about</a></span></li><li>はじめて来られた日は、まずお口の中の検査をします。<span class="src">もとにした文：「初診ではお口全体の検査を行います」<br><a href="https://ex-shika.example/first">ex-shika.example/first</a></span></li><li>検査のあとは、写真を見ながら治療の方針をご説明します。<span class="src">もとにした文：「検査結果を画像でお見せしながら、治療方針をご説明します」<br><a href="https://ex-shika.example/first">ex-shika.example/first</a></span></li><li>分からないことは、その場で何でも聞いてください。</li><li>はじめての方も、どうぞ安心してお越しください。</li></ol></details></div>
+  </div><div class="col " role="group" aria-label="案 3">
+    <div class="cell head" data-label=""><span class="num">案 3</span>
+      <h3 class="sr">受付から診療室まで、院内を歩いて案内</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">受付から診療室まで、院内を歩いて案内</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">今日は、<em>院内</em>をご案内します。</span><span class="pbar"><i></i></span></div><button class="btn" data-pick="2" data-pv="p3">これを撮る</button></div>
+    <div class="cell " data-label="勧める理由"><p class="why">サイトの「医院紹介」のページに、診療室がすべて個室だと書かれています。歩きながら見せると場面が次々に変わってテンポが出て、個室であることも映像で伝わります。</p></div>
+    <div class="cell " data-label="効く採点項目"><ul class="matrix" style="margin-top:28px"><li class="on"><span class="lab">冒頭の引き</span><span class="sr">冒頭の引き：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">メッセージの絞り込み</span><span class="sr">メッセージの絞り込み：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">テンポ</span><span class="sr">テンポ：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">字幕</span><span class="sr">字幕：—</span><span class="dot " aria-hidden="true"></span></li><li class="on"><span class="lab">信頼感</span><span class="sr">信頼感：効く</span><span class="dot on" aria-hidden="true"></span></li><li class="off"><span class="lab">行動の呼びかけ</span><span class="sr">行動の呼びかけ：—</span><span class="dot " aria-hidden="true"></span></li></ul></div>
+    <div class="cell " data-label="話すこと"><ol class="points"><li>入口と受付</li><li>待合室の様子</li><li>個室の診療室</li><li>帰りに次の予約を取る場所</li></ol></div>
+    <div class="cell " data-label="台本"><details><summary>台本（5文）</summary><ol class="script"><li>今日は、院内をご案内します。</li><li>こちらが受付です。</li><li>診療室は、すべて個室になっています。<span class="src">もとにした文：「診療室はすべて個室です」<br><a href="https://ex-shika.example/clinic">ex-shika.example/clinic</a></span></li><li>周りを気にせず、相談していただけます。</li><li>次回のご予約は、お帰りの際に受付でどうぞ。</li></ol></details></div>
+  </div></div></div>
+    <p class="next">② で撮る案を選ぶと、ここから動画を送れるようになります。</p>
+    <p class="sample">縦長の画面の見出しと字幕は、案の名前と台本の1文目から作ったサンプルです。</p></div></div>
+      <div class="x-rationale">
+        <div>
+          <h2>石（今のアプリの延長）</h2>
+          <p>今のアプリの石色（Tailwind の stone）と、角の丸い白いカード、黄色の丸いボタンをそのまま使う。新しい骨格だけを、今の画面の一部として自然に入れる案です。</p>
+          <div class="x-swatches">
+            <span><i style="background:#fafaf9"></i>地 stone-50</span><span><i style="background:#ffffff"></i>カード #ffffff</span>
+            <span><i style="background:#1c1917"></i>文字 stone-900</span><span><i style="background:#57534e"></i>補足 stone-600</span>
+            <span><i style="background:#e7e5e4"></i>罫線 stone-200</span><span><i style="background:#ffd400"></i>ボタン・強調 #ffd400</span>
+          </div>
+        </div>
+        <div class="x-card">
+          <dl>
+            <dt>色の役割</dt><dd>地は stone-50、表は白い角丸のカードの中。文字は stone-900／600。黄は今のアプリと同じく主ボタン・見出しの横の短い線・選んだ列。</dd>
+            <dt>配分</dt><dd>温かい灰と白が大半。黄色のボタンが3つ並ぶので、黄の面は3案のうちいちばん多い。</dd>
+            <dt>書体</dt><dd>今のアプリの font-sans（ヒラギノ角ゴ）のまま。ほかの段と同じ声で読めることを優先し、書体は変えない。見本の字幕と同じ家族なので、表と見本の行き来で文字の調子が切り替わらない。</dd>
+            <dt>トレードオフ</dt><dd>すぐ実装でき、他の段から浮かない。そのかわり3つの黄色いボタンが「選んだ列」の黄と競い、選んだかどうかが少し見分けにくい。新鮮さはいちばん小さい。</dd>
+            <dt>根拠</dt><dd><code>app/app.css</code> の --color-accent、<code>app/components/Research.tsx</code> の card・primaryButton・SectionHeading の値。</dd>
+          </dl>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="x-wrap">Aura Design Loop · 2026-12-05 · 第2ラウンド · 第1ラウンドの4案と参考は <code>aura-proposals-2026-12-05-r1.html</code> · <span id="checks">確認：1280px・375px で描画、白黒の一覧、説明なしの画面写真で別の目に批評させ、指摘（石の案だけ列が狭い、黒と石で選んだ列が白黒だと消える、見本の字がつぶれる、空の点が薄い）を直して描き直し済み</span></footer>
+
+<script>document.documentElement.classList.add('js');</script>
+<script>
+const SITE = 'https://ex-shika.example/';
+const RUBRIC = [
+  { id: 'hook', name: '冒頭の引き' }, { id: 'one_message', name: 'メッセージの絞り込み' }, { id: 'pace', name: 'テンポ' },
+  { id: 'captions', name: '字幕' }, { id: 'trust', name: '信頼感' }, { id: 'cta', name: '行動の呼びかけ' },
+];
+const P = [
+  { title: '仕事帰りに寄れる歯医者です', hookEm: '仕事帰り',
+    why: 'サイトの「診療時間」のページに、平日は20時まで診療していると書かれています。働いている人が通いやすいという点は最初の3秒で見る理由になり、最後の予約の呼びかけにもつながります。',
+    criteria: ['hook', 'one_message', 'cta'],
+    points: ['平日は夜8時まで診療していること', '土曜日は午前中だけ開いていること', '予約はホームページから取れること', '仕事帰りに来る患者さんについて、ご自身の言葉で'],
+    script: [
+      { t: 'お仕事帰りの歯医者、あきらめていませんか。' },
+      { t: '当院は平日、夜8時まで診療しています。', q: '平日20時まで診療しています', u: SITE + 'hours' },
+      { t: '土曜日は午前中だけ開いています。', q: '土曜は午前のみです', u: SITE + 'hours' },
+      { t: '予約は、ホームページからいつでも取れます。', q: 'Web予約は24時間受け付けています', u: SITE + 'reserve' },
+      { t: '気になるところがあれば、まずは一度ご相談ください。' },
+    ] },
+  { title: '院長が話す、はじめての検診の流れ', hookEm: '院長',
+    why: 'サイトの「初めての方へ」のページに、初診では検査と説明に時間をとると書かれています。院長本人が流れを話すと人柄と専門性が伝わり、はじめての人の不安に答えられます。',
+    criteria: ['trust', 'one_message'],
+    points: ['院長の名前と、どんな歯医者でありたいか', '初診の日にすること', '検査のあとに説明の時間をとること', 'はじめての人に伝えたいひと言'],
+    script: [
+      { t: 'はじめまして、院長の山本です。', q: '院長 山本一郎', u: SITE + 'about' },
+      { t: 'はじめて来られた日は、まずお口の中の検査をします。', q: '初診ではお口全体の検査を行います', u: SITE + 'first' },
+      { t: '検査のあとは、写真を見ながら治療の方針をご説明します。', q: '検査結果を画像でお見せしながら、治療方針をご説明します', u: SITE + 'first' },
+      { t: '分からないことは、その場で何でも聞いてください。' },
+      { t: 'はじめての方も、どうぞ安心してお越しください。' },
+    ] },
+  { title: '受付から診療室まで、院内を歩いて案内', hookEm: '院内',
+    why: 'サイトの「医院紹介」のページに、診療室がすべて個室だと書かれています。歩きながら見せると場面が次々に変わってテンポが出て、個室であることも映像で伝わります。',
+    criteria: ['pace', 'trust', 'hook'],
+    points: ['入口と受付', '待合室の様子', '個室の診療室', '帰りに次の予約を取る場所'],
+    script: [
+      { t: '今日は、院内をご案内します。' },
+      { t: 'こちらが受付です。' },
+      { t: '診療室は、すべて個室になっています。', q: '診療室はすべて個室です', u: SITE + 'clinic' },
+      { t: '周りを気にせず、相談していただけます。' },
+      { t: '次回のご予約は、お帰りの際に受付でどうぞ。' },
+    ] },
+];
+const COPY = {
+  lead: '撮るとよい動画の案です。1つ選んで「これを撮る」を押してください。台本のうち事実を述べる文は、サイトの文と照らし合わせて確かめています。確かめられなかった文は、台本から外しています。',
+  choose: 'これを撮る', chosen: 'この案を撮ります', why: '勧める理由', crit: '効く採点項目', points: '話すこと', script: '台本', from: 'もとにした文：',
+  next: '選んだ案の台本を見ながら、スマートフォンで3分ほど撮って、ここから送ってください。',
+  before: '② で撮る案を選ぶと、ここから動画を送れるようになります。',
+};
+const chosen = { p1: -1, p2: -1, p3: -1 };
+const short = u => u.replace(/^https?:\/\//, '');
+const src = l => l.q ? `<span class="src">${COPY.from}「${l.q}」<br><a href="${l.u}">${short(l.u)}</a></span>` : '';
+const telop = q => { const s = q.script[0].t; return s.includes(q.hookEm) ? s.replace(q.hookEm, `<em>${q.hookEm}</em>`) : s; };
+
+function render(id) {
+  const ch = chosen[id];
+  const cell = (label, html, cls = '') => `<div class="cell ${cls}" data-label="${label}">${html}</div>`;
+  const labels = `<div class="col labels" aria-hidden="true">
+    ${cell('', '')}${cell('', COPY.why)}
+    ${cell('', COPY.crit + `<ul class="matrix" style="margin-top:6px">${RUBRIC.map(r => `<li>${r.name}</li>`).join('')}</ul>`)}
+    ${cell('', COPY.points)}${cell('', COPY.script)}</div>`;
+  const cols = P.map((p, i) => `<div class="col ${ch === i ? 'chosen' : ''}" role="group" aria-label="案 ${i + 1}">
+    ${cell('', `<span class="num">案 ${i + 1}</span>
+      <h3 class="sr">${p.title}</h3>
+      <div class="phone" aria-hidden="true"><span class="hook">${p.title}</span><span class="vf">ここに、撮った映像が入ります</span><span class="telop">${telop(p)}</span><span class="pbar"><i></i></span></div>` +
+      (ch === i ? `<p class="picked"><i aria-hidden="true">✓</i>${COPY.chosen}</p>` : `<button class="btn" data-pick="${i}" data-pv="${id}">${COPY.choose}</button>`), 'head')}
+    ${cell(COPY.why, `<p class="why">${p.why}</p>`)}
+    ${cell(COPY.crit, `<ul class="matrix" style="margin-top:28px">${RUBRIC.map(r => { const on = p.criteria.includes(r.id);
+        return `<li class="${on ? 'on' : 'off'}"><span class="lab">${r.name}</span><span class="sr">${r.name}：${on ? '効く' : '—'}</span><span class="dot ${on ? 'on' : ''}" aria-hidden="true"></span></li>`; }).join('')}</ul>`)}
+    ${cell(COPY.points, `<ol class="points">${p.points.map(t => `<li>${t}</li>`).join('')}</ol>`)}
+    ${cell(COPY.script, `<details ${ch === i ? 'open' : ''}><summary>${COPY.script}（${p.script.length}文）</summary><ol class="script">${p.script.map(l => `<li>${l.t}${src(l)}</li>`).join('')}</ol></details>`)}
+  </div>`).join('');
+  document.getElementById(id).innerHTML = `
+    <div class="crumb"><span><b>Video Factory</b>　動画づくりの進み具合</span><span>対象のサイト：${SITE}　<span class="sample">（サンプル）</span></span></div>
+    <h2><span class="bar" aria-hidden="true"></span>② 提案</h2><p class="lead">${COPY.lead.replace('「これを撮る」', '<span style="white-space:nowrap">「これを撮る」</span>')}</p>
+    <div class="board"><div class="grid ${ch >= 0 ? 'decided' : ''}">${labels}${cols}</div></div>
+    <p class="next">${ch >= 0 ? COPY.next : COPY.before}</p>
+    <p class="sample">縦長の画面の見出しと字幕は、案の名前と台本の1文目から作ったサンプルです。</p>`;
+}
+['p1', 'p2', 'p3'].forEach(render);
+document.addEventListener('click', e => {
+  const b = e.target.closest('button[data-pick]'); if (!b) return;
+  chosen[b.dataset.pv] = +b.dataset.pick; render(b.dataset.pv);
+});
+(function () {
+  const tabs = Array.from(document.querySelectorAll('.x-tab'));
+  const panels = Array.from(document.querySelectorAll('.x-panel'));
+  function select(tab) {
+    tabs.forEach(t => { const on = t === tab; t.setAttribute('aria-selected', on); t.tabIndex = on ? 0 : -1; });
+    panels.forEach(p => { p.hidden = p.dataset.panel !== tab.dataset.tab; });
+  }
+  tabs.forEach((tab, i) => {
+    tab.addEventListener('click', () => select(tab));
+    tab.addEventListener('keydown', e => {
+      const keys = { ArrowRight: 1, ArrowLeft: -1 };
+      if (e.key in keys) { e.preventDefault(); const next = tabs[(i + keys[e.key] + tabs.length) % tabs.length]; select(next); next.focus(); }
+      else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); const next = e.key === 'Home' ? tabs[0] : tabs[tabs.length - 1]; select(next); next.focus(); }
+    });
+  });
+})();
+</script>
+
+
+</body></html>

@@ -7,6 +7,12 @@
 
   /* 完成したショート動画の強調色（字幕の強調語・進捗バーと同じ） */
   --color-accent: #ffd400;
+
+  /* ② 提案の表：選んだ列の背景 */
+  --color-chosen: #fff3b0;
+
+  /* ② 提案の表の書体（モリサワの BIZ UDPゴシック。app.p.$id.tsx の links で読み込む） */
+  --font-ud: "BIZ UDPGothic", var(--font-sans);
 }
 
 html,

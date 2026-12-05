@@ -233,7 +233,7 @@ function ScriptLineView({ line }: { line: ScriptLine }) {
     <li className="leading-7">
       <p>{line.text}</p>
       {line.factual && line.sourceQuote && (
-        <div className="mt-2 rounded-xl bg-stone-50 px-4 py-3 text-sm leading-6 text-stone-700">
+        <div className="mt-1.5 rounded bg-stone-100 px-2.5 py-1.5 text-xs leading-5 text-stone-700">
           <p>
             <span className="font-bold">もとにした文：</span>「{line.sourceQuote}」
           </p>
@@ -256,58 +256,133 @@ function ScriptLineView({ line }: { line: ScriptLine }) {
   );
 }
 
-function ProposalCard({
-  proposal, index, rubric, onChoose, busy,
-}: { proposal: ProposalWithChoice; index: number; rubric: Rubric | null; onChoose: () => void; busy: boolean }) {
-  const names = new Map(rubric?.criteria.map(c => [c.id, c.name]) ?? []);
+// 仕上がりの見本。完成したショート動画の見た目（shorts-pipeline/remotion/theme.ts：ヒラギノ角ゴ W9、黒の縁取り、
+// 上に見出し、下に字幕、黄色の進捗バー）を縮めて写している。見出しは案の名前、字幕は台本の1文目。映像はまだ無い。
+// 縮めると W9 では画数の多い字（歯・療）がつぶれるので、見本だけ W8 にしている
+function ProposalPreview({ proposal }: { proposal: ProposalWithChoice }) {
+  const first = proposal.script[0]?.text;
+  const outlined = "font-extrabold text-white [paint-order:stroke_fill] [text-wrap:balance]";
   return (
-    <article className={`${card} ${proposal.chosen ? "ring-2 ring-stone-900" : ""}`}>
-      <p className="text-sm font-bold text-stone-600">案 {index + 1}</p>
-      <h3 className="mt-2 text-xl leading-snug font-bold">{proposal.title}</h3>
-
-      <h4 className="mt-6 text-sm font-bold text-stone-600">勧める理由</h4>
-      <p className="mt-2 leading-7">{proposal.why}</p>
-
-      {proposal.criteria.length > 0 && (
-        <>
-          <h4 className="mt-6 text-sm font-bold text-stone-600">効く採点項目</h4>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {proposal.criteria.map(id => (
-              <li key={id} className="rounded-full bg-accent/30 px-3 py-1 text-sm font-bold">
-                {names.get(id) ?? id}
-              </li>
-            ))}
-          </ul>
-        </>
+    <div
+      aria-hidden="true"
+      className="relative aspect-[9/16] w-44 shrink-0 overflow-hidden rounded-[18px] bg-gradient-to-b from-[#2b2b2b] via-[#1f1f1f] to-[#262626] font-sans lg:w-52"
+    >
+      <p className={`absolute inset-x-3 top-[14%] text-center text-[19px] leading-[1.3] [-webkit-text-stroke:1.2px_#111] ${outlined}`}>
+        {proposal.title}
+      </p>
+      <p className="absolute inset-x-6 top-[40%] bottom-[37%] grid place-items-center rounded-md border border-dashed border-[#5a5a5a] p-1 text-center text-[11.5px] leading-normal text-[#c4c4c4]">
+        ここに、撮った映像が入ります
+      </p>
+      {first && (
+        <p className={`absolute inset-x-2 bottom-[13%] line-clamp-3 text-center text-[15px] leading-[1.3] [-webkit-text-stroke:1.1px_#111] ${outlined}`}>
+          {first}
+        </p>
       )}
+      <div className="absolute inset-x-0 bottom-0 h-1 bg-white/25">
+        <div className="h-full w-[22%] bg-accent" />
+      </div>
+    </div>
+  );
+}
 
-      <h4 className="mt-6 text-sm font-bold text-stone-600">話すこと</h4>
-      <ul className="mt-2 list-disc space-y-1 pl-5 leading-7">
-        {proposal.talkingPoints.map((t, i) => <li key={i}>{t}</li>)}
-      </ul>
+// 表の行。広い画面（lg 以上）では左のラベル列が見出しになり、狭い画面では各セルが自分の見出しを出す
+const ROW_LABELS = ["勧める理由", "効く採点項目", "話すこと", "台本"] as const;
+const cellClass = "border-b border-stone-200 px-4 py-3.5 last:border-b-0 lg:px-[18px]";
+const cellLabel = "mb-1 text-[13px] font-bold text-stone-600";
 
-      {proposal.script.length > 0 && (
-        <>
-          <h4 className="mt-6 text-sm font-bold text-stone-600">台本</h4>
-          <ol className="mt-2 space-y-4">
-            {proposal.script.map((l, i) => <ScriptLineView key={i} line={l} />)}
-          </ol>
-        </>
-      )}
-
-      <div className="mt-8">
+function ProposalColumn({
+  proposal, index, criteria, decided, busy, onChoose,
+}: {
+  proposal: ProposalWithChoice; index: number; criteria: { id: string; name: string }[];
+  decided: boolean; busy: boolean; onChoose: () => void;
+}) {
+  const helps = new Set(proposal.criteria);
+  return (
+    <div
+      role="group"
+      aria-label={`案 ${index + 1}`}
+      className={`w-[80%] flex-none snap-start border border-stone-200 border-t-2 border-t-stone-900 lg:row-span-5 lg:grid lg:w-auto lg:grid-rows-subgrid lg:border-0 lg:border-l lg:border-l-stone-200 ${
+        proposal.chosen ? "bg-chosen shadow-[inset_0_5px_0_var(--color-stone-900)]" : ""
+      }`}
+    >
+      <div className={`${cellClass} flex flex-col items-center gap-3 pt-4 pb-5`}>
+        <p className={`self-start text-[13px] font-bold ${proposal.chosen ? "text-stone-900" : "text-stone-600"}`}>案 {index + 1}</p>
+        <h3 className="sr-only">{proposal.title}</h3>
+        <ProposalPreview proposal={proposal} />
         {proposal.chosen ? (
-          <p className="flex items-center gap-2 font-bold">
-            <span aria-hidden="true" className="flex size-6 items-center justify-center rounded-full bg-stone-900 text-xs text-accent">✓</span>
+          <p className="flex items-center gap-2 py-2.5 font-bold">
+            <span aria-hidden="true" className="flex size-[22px] items-center justify-center rounded-full bg-accent text-xs text-stone-950">✓</span>
             この案を撮ります
           </p>
         ) : (
-          <button type="button" disabled={busy} onClick={onChoose} className={primaryButton}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onChoose}
+            className={`rounded-full border-2 px-6 py-2.5 text-[15px] disabled:cursor-not-allowed disabled:opacity-60 motion-safe:transition-colors ${focusRing} ${
+              decided
+                ? "border-stone-300 bg-transparent font-medium text-stone-900 hover:border-stone-900"
+                : "border-stone-900 bg-stone-900 font-bold text-white hover:bg-stone-700"
+            }`}
+          >
             これを撮る
           </button>
         )}
       </div>
-    </article>
+
+      <div className={cellClass}>
+        <h4 className={`${cellLabel} lg:sr-only`}>勧める理由</h4>
+        <p className="text-sm leading-7">{proposal.why}</p>
+      </div>
+
+      <div className={cellClass}>
+        {/* 広い画面（lg 以上）では透明にして、左のラベル列と点の行の高さをそろえる */}
+        <h4 className={`${cellLabel} lg:text-transparent lg:select-none`}>効く採点項目</h4>
+        <ul className="mt-1.5">
+          {criteria.map(c => {
+            const on = helps.has(c.id);
+            return (
+              <li
+                key={c.id}
+                className={`${on ? "flex" : "hidden lg:flex"} h-7 items-center justify-between border-b border-dashed border-stone-200 text-[13px] last:border-b-0`}
+              >
+                <span className="lg:sr-only">{c.name}</span>
+                <span className="sr-only">{on ? "：効く" : "：効かない"}</span>
+                <span
+                  aria-hidden="true"
+                  className={`size-3 shrink-0 rounded-full border-[1.5px] ${on ? "border-stone-900 bg-stone-900" : "border-stone-500"}`}
+                />
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div className={cellClass}>
+        <h4 className={`${cellLabel} lg:sr-only`}>話すこと</h4>
+        <ol className="list-decimal space-y-1 pl-5 text-sm leading-7">
+          {proposal.talkingPoints.map((t, i) => <li key={i}>{t}</li>)}
+        </ol>
+      </div>
+
+      <div className={cellClass}>
+        <h4 className={`${cellLabel} lg:sr-only`}>台本</h4>
+        {proposal.script.length > 0 ? (
+          <details open={proposal.chosen} className="group">
+            <summary className={`flex cursor-pointer list-none justify-between text-sm font-bold [&::-webkit-details-marker]:hidden ${focusRing}`}>
+              台本（{proposal.script.length}文）
+              <span aria-hidden="true" className="text-stone-500 group-open:hidden">＋</span>
+              <span aria-hidden="true" className="hidden text-stone-500 group-open:inline">－</span>
+            </summary>
+            <ol className="mt-2.5 list-decimal space-y-2 pl-5 text-sm">
+              {proposal.script.map((l, i) => <ScriptLineView key={i} line={l} />)}
+            </ol>
+          </details>
+        ) : (
+          <p className="text-sm text-stone-600">台本はありません。</p>
+        )}
+      </div>
+    </div>
   );
 }
 
@@ -325,20 +400,51 @@ export function ProposalsSection({ state, onChanged }: { state: ProjectState; on
     setBusy(false);
   }
 
+  // 採点基準が無いときは、案が挙げた項目のIDをそのまま並べる
+  const criteria = state.rubric
+    ? state.rubric.criteria.map(c => ({ id: c.id, name: c.name }))
+    : [...new Set(state.proposals.flatMap(p => p.criteria))].map(id => ({ id, name: id }));
+  const decided = state.proposals.some(p => p.chosen);
+
   return (
-    <section aria-labelledby="proposals-heading" className="space-y-5">
+    <section id="proposals" aria-labelledby="proposals-heading" className="space-y-5 font-ud">
       <SectionHeading id="proposals-heading">② 提案</SectionHeading>
-      <p className="leading-7 text-stone-700">
-        撮るとよい動画の案です。1つ選んで「これを撮る」を押してください。台本のうち事実を述べる文は、サイトの文と照らし合わせて確かめています。確かめられなかった文は、台本から外しています。
+      <p className="max-w-3xl leading-7 text-stone-700">
+        撮るとよい動画の案です。1つ選んで<span className="whitespace-nowrap">「これを撮る」</span>を押してください。台本のうち事実を述べる文は、サイトの文と照らし合わせて確かめています。確かめられなかった文は、台本から外しています。
       </p>
       {error && (
         <p role="alert" className="text-sm font-bold text-red-700">
           {error}
         </p>
       )}
-      {state.proposals.map((p, i) => (
-        <ProposalCard key={p.id} proposal={p} index={i} rubric={state.rubric} busy={busy} onChoose={() => void choose(p.id)} />
-      ))}
+      <div className="-mx-5 flex snap-x snap-mandatory scroll-px-5 gap-2.5 overflow-x-auto px-5 pb-2 sm:-mx-8 sm:scroll-px-8 sm:px-8 lg:scroll-px-0 lg:mx-0 lg:grid lg:grid-cols-[172px_repeat(3,minmax(0,1fr))] lg:grid-rows-[repeat(5,auto)] lg:gap-0 lg:overflow-visible lg:border-t-2 lg:border-stone-900 lg:px-0 lg:pb-0">
+        <div aria-hidden="true" className="hidden text-[13px] font-bold text-stone-600 lg:row-span-5 lg:grid lg:grid-rows-subgrid">
+          <div className={`${cellClass} pl-0 lg:pl-0`} />
+          {ROW_LABELS.map(label => (
+            <div key={label} className={`${cellClass} pl-0 lg:pl-0`}>
+              {label}
+              {label === "効く採点項目" && (
+                <ul className="mt-1.5 font-normal text-stone-900">
+                  {criteria.map(c => (
+                    <li key={c.id} className="flex h-7 items-center border-b border-dashed border-stone-200 whitespace-nowrap last:border-b-0">{c.name}</li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ))}
+        </div>
+        {state.proposals.map((p, i) => (
+          <ProposalColumn
+            key={p.id}
+            proposal={p}
+            index={i}
+            criteria={criteria}
+            decided={decided}
+            busy={busy}
+            onChoose={() => void choose(p.id)}
+          />
+        ))}
+      </div>
     </section>
   );
 }
