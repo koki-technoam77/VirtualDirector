@@ -1,12 +1,64 @@
+import { env } from "cloudflare:workers";
+import { data, Link } from "react-router";
+
+import { BenchmarksSection, card, focusRing, ProposalsSection, ResearchSection, SectionHeading, useProjectState } from "../components/Research";
 import { Uploader } from "../components/Uploader";
+import { createDb } from "../lib/db.server";
 import type { Route } from "./+types/app.p.$id";
 
-// プロジェクトのページ。タスク2ではアップロードだけ置く。後のタスクがここを広げる。
-export default function ProjectPage({ params }: Route.ComponentProps) {
+export function meta({}: Route.MetaArgs) {
+  return [{ title: "プロジェクト｜Video Factory" }];
+}
+
+export async function loader({ params }: Route.LoaderArgs) {
+  const state = await createDb(env.DB).getProjectState(params.id);
+  if (!state) throw data("プロジェクトが見つかりません", { status: 404 });
+  return state;
+}
+
+// プロジェクトの画面。上から ① 調査 → ② 提案 → ③ 撮影 → … → ⑥ 参考にした動画 の順に進む。
+export default function ProjectPage({ params, loaderData }: Route.ComponentProps) {
+  const { state, refresh } = useProjectState(params.id, loaderData);
+  const chosen = state.proposals.some(p => p.chosen);
+
   return (
-    <main className="mx-auto max-w-xl space-y-4 p-4">
-      <h1 className="text-xl font-bold">動画を送る</h1>
-      <Uploader projectId={params.id} />
-    </main>
+    <div className="min-h-screen bg-stone-50 text-stone-900 [color-scheme:light] [line-break:strict] [word-break:auto-phrase]">
+      <header className="mx-auto flex max-w-3xl items-center justify-between px-5 py-5 sm:px-8">
+        <Link to="/" className={`flex items-center gap-2.5 rounded text-base font-extrabold tracking-wide ${focusRing}`}>
+          <span aria-hidden="true" className="flex size-7 items-center justify-center rounded-lg bg-stone-900">
+            <svg viewBox="0 0 12 12" className="size-3 text-accent" fill="currentColor">
+              <path d="M3 1.8v8.4L10 6z" />
+            </svg>
+          </span>
+          Video Factory
+        </Link>
+      </header>
+
+      <main className="mx-auto max-w-3xl space-y-8 px-5 pb-20 sm:px-8">
+        <div>
+          <h1 className="text-2xl leading-snug font-bold sm:text-3xl">動画づくりの進み具合</h1>
+          <p className="mt-2 break-all text-sm text-stone-600">対象のサイト：{state.project.url}</p>
+        </div>
+
+        <ResearchSection state={state} onChanged={refresh} />
+        <ProposalsSection state={state} onChanged={refresh} />
+
+        {state.project.status === "proposed" && (
+          <section aria-labelledby="shoot-heading" className={card}>
+            <SectionHeading id="shoot-heading">③ 撮影</SectionHeading>
+            {chosen ? (
+              <div className="mt-4 space-y-4">
+                <p className="leading-7 text-stone-700">選んだ案の台本を見ながら、スマートフォンで10分ほど撮って、ここから送ってください。</p>
+                <Uploader projectId={params.id} />
+              </div>
+            ) : (
+              <p className="mt-4 leading-7 text-stone-700">② で撮る案を選ぶと、ここから動画を送れるようになります。</p>
+            )}
+          </section>
+        )}
+
+        <BenchmarksSection rubric={state.rubric} />
+      </main>
+    </div>
   );
 }

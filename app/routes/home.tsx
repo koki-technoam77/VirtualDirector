@@ -1,10 +1,13 @@
+import { useSearchParams } from "react-router";
+
 import type { Route } from "./+types/home";
+import { INTAKE_ERRORS, type IntakeError } from "../lib/intake";
 import { HeroFlow } from "../components/landing/HeroFlow";
 import { RecutRounds } from "../components/landing/RecutRounds";
 import { SamplePhone, VideoPlaceholder } from "../components/landing/SamplePhone";
 
-// プロジェクトを作る API（POST /api/projects）ができたら true にする。
-export const INTAKE_OPEN = false;
+// プロジェクトを作る API（POST /api/projects）を受け付けるか。
+export const INTAKE_OPEN = true;
 
 const REPO_URL = "https://github.com/koki-technoam77/VirtualDirector";
 
@@ -215,13 +218,31 @@ const fieldClass =
 
 function StartForm() {
   const formProps = INTAKE_OPEN ? { method: "post" as const, action: "/api/projects" } : {};
+  // POST /api/projects が受け付けなかったときは /?error=... に戻ってくる
+  const code = useSearchParams()[0].get("error");
+  const error = code && code in INTAKE_ERRORS ? INTAKE_ERRORS[code as IntakeError] : null;
   return (
     <form {...formProps} className="rounded-3xl border border-stone-200 bg-stone-50 p-6 sm:p-8">
       <div>
         <label htmlFor="intake-url" className="text-sm font-bold">
           サイトのURL
         </label>
-        <input id="intake-url" name="url" type="url" required autoComplete="url" placeholder="https://" className={fieldClass} />
+        <input
+          id="intake-url"
+          name="url"
+          type="url"
+          required
+          autoComplete="url"
+          placeholder="https://"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "intake-error" : undefined}
+          className={fieldClass}
+        />
+        {error && (
+          <p id="intake-error" role="alert" className="mt-3 text-sm font-bold text-red-700">
+            {error}
+          </p>
+        )}
       </div>
       <button
         type="submit"
