@@ -3,12 +3,14 @@
 //   pnpm exec esbuild scripts/propose-timing.ts --bundle --platform=node --format=esm --outfile=/tmp/propose-timing.mjs
 //   GEMINI_API_KEY=... node /tmp/propose-timing.mjs            # fixture を使って測る
 //   node /tmp/propose-timing.mjs --fetch https://example.jp/   # fixture を作り直す（公開ページだけ）
+// 注意: 2026-12-05 の計測値（レポート参照）は、実在するサイトの fixture で測ったもの。その fixture は削除し、
+// 今の fixture は架空の事業者の文章なので、同じ数字は再現しない。
 // キーは環境変数 GEMINI_API_KEY からだけ読む。
 import { readFileSync, writeFileSync } from "node:fs";
 import { createGemini } from "../app/lib/gemini.server";
 import { dropUnsupported } from "../app/lib/research/facts";
 import { MODELS } from "../app/lib/gemini.server";
-import { checkFacts, draftProposals } from "../app/lib/research/propose";
+import { checkFacts, DRAFT_THINKING, draftProposals } from "../app/lib/research/propose";
 import { fetchSite, profileSite, type Page } from "../app/lib/research/site";
 import { SEED_RUBRIC } from "../app/lib/rubric-seed";
 import type { SiteProfile } from "../app/lib/types";
@@ -32,7 +34,7 @@ const key = process.env.GEMINI_API_KEY;
 if (!key) { console.error("GEMINI_API_KEY is not set"); process.exit(1); }
 const base = createGemini(key);
 // THINKING=low|medium|default で、案づくり（編集役）の考える深さを測定用に上書きする。default は指定なし
-const level = process.env.THINKING ?? "low";
+const level = process.env.THINKING ?? DRAFT_THINKING;
 const gemini: typeof base = {
   ...base,
   json: args => base.json({ ...args, ...(args.model === MODELS.editor ? { thinkingLevel: level === "default" ? undefined : (level as "low" | "medium") } : {}) }),

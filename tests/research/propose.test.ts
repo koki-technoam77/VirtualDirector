@@ -1,5 +1,6 @@
 import { expect, test, vi } from "vitest";
-import { checkFacts, draftProposals, pointAtSource, proposeVideos } from "../../app/lib/research/propose";
+import { VERIFY_TIMEOUT_MS } from "../../app/lib/research/facts";
+import { checkFacts, DRAFT_TIMEOUT_MS, draftProposals, pointAtSource, PROPOSE_STEP_TIMEOUT_MS, proposeVideos } from "../../app/lib/research/propose";
 import { MODELS } from "../../app/lib/gemini.server";
 import { SEED_RUBRIC } from "../../app/lib/rubric-seed";
 import type { SiteProfile } from "../../app/lib/types";
@@ -102,6 +103,11 @@ test("案づくりだけ考える深さを下げ、評価役の確認は既定�
   const g = fakeGemini([draftOf(3), OK, OK, OK]);
   await proposeVideos(g, ARGS);
   expect(g.calls[0].thinkingLevel).toBe("medium");
-  expect(g.calls[0].timeoutMs).toBe(180_000);
-  expect(g.calls.slice(1).every(c => c.thinkingLevel === undefined && c.timeoutMs === 90_000)).toBe(true);
+  expect(g.calls[0].timeoutMs).toBe(DRAFT_TIMEOUT_MS);
+  expect(g.calls.slice(1).every(c => c.thinkingLevel === undefined && c.timeoutMs === VERIFY_TIMEOUT_MS)).toBe(true);
+});
+
+test("時間の上限：1つの段で最大2回呼んでも、段の上限に収まる", () => {
+  expect(DRAFT_TIMEOUT_MS * 2).toBeLessThanOrEqual(PROPOSE_STEP_TIMEOUT_MS);
+  expect(VERIFY_TIMEOUT_MS * 2).toBeLessThanOrEqual(PROPOSE_STEP_TIMEOUT_MS);
 });

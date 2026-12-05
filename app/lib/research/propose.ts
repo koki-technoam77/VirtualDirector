@@ -6,9 +6,14 @@ import { timed } from "./timing";
 
 const COUNT = 3;
 // 案づくりだけ考える深さを下げる（評価役は既定のまま）。2026-12-05 に10ページの fixture で計測 —
-// 既定: 案づくり88秒・残った文 9/6/8、medium: 63秒・8/8/5、low: 39〜52秒・4/4/2（少なすぎ）
-const DRAFT_THINKING = "medium";
-const DRAFT_TIMEOUT_MS = 180_000;
+// 既定: 案づくり88秒・残った文 9/6/8、medium: 63秒・8/8/5、low: 41〜52秒・残った文 4/4/2 と 5/6/6（2回で食い違い、不安定）
+export const DRAFT_THINKING = "medium";
+// 案づくりの1回の呼び出しの上限。json() は返事が不正なら1回やり直すので、1つの段で最大2回呼ぶ
+export const DRAFT_TIMEOUT_MS = 150_000;
+// 案づくりの段・事実確認の段、それぞれの上限。案づくり: 150秒×2回=300秒 ≦ 330秒。
+// 事実確認: 3案は Promise.all で並べて確かめる（順番ではない）ので、1案あたり 90秒×2回=180秒 ≦ 330秒。
+// どれかを変えたら tests/research/propose.test.ts の「時間の上限」テストが落ちる
+export const PROPOSE_STEP_TIMEOUT_MS = 330_000;
 const PROMPT_CHARS_PER_PAGE = 6000;
 
 const PROPOSALS_SCHEMA = {

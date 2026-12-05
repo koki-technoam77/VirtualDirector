@@ -4,7 +4,7 @@ import type { ScriptLine } from "../types";
 import type { Page } from "./site";
 import { timed } from "./timing";
 
-const VERIFY_TIMEOUT_MS = 90_000;
+export const VERIFY_TIMEOUT_MS = 90_000;
 
 const norm = (s: string) => s.replace(/[\s\p{P}\p{S}]/gu, "");
 
