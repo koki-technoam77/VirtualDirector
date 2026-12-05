@@ -44,3 +44,18 @@ test("考える深さ（thinkingLevel）を渡したときだけ generation_conf
   expect(calls[0].body.generation_config).toEqual({ thinking_level: "low" });
   expect(calls[1].body.generation_config).toBeUndefined();
 });
+test("timeoutMs を渡すと、返事が来ない呼び出しを中断し、URL を含まない固定の文で失敗する", async () => {
+  const f = ((_url: string, init: any) => new Promise((_res, rej) => {
+    init.signal.addEventListener("abort", () => rej(init.signal.reason));
+  })) as unknown as typeof fetch;
+  const err = (await createGemini("secret-key", f).json({ model: "m", text: "t", schema, timeoutMs: 20 }).catch((e: unknown) => e)) as Error;
+  expect(err).toBeInstanceOf(Error);
+  expect(err.message).toContain("20ミリ秒");
+  expect(err.message).not.toMatch(/https?:|secret-key/);
+});
+test("timeoutMs を省くと signal を付けない", async () => {
+  let signal: unknown = "unset";
+  const f = (async (_u: string, init: any) => { signal = init.signal; return reply('{"a":1}'); }) as unknown as typeof fetch;
+  await createGemini("k", f).json({ model: "m", text: "t", schema });
+  expect(signal).toBeUndefined();
+});

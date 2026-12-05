@@ -101,6 +101,7 @@ test("Gemini を呼ぶたびに、ラベルと所要ミリ秒だけをログに�
 test("案づくりだけ考える深さを下げ、評価役の確認は既定のまま", async () => {
   const g = fakeGemini([draftOf(3), OK, OK, OK]);
   await proposeVideos(g, ARGS);
-  expect(g.calls[0].thinkingLevel).toBe("low");
-  expect(g.calls.slice(1).every(c => c.thinkingLevel === undefined)).toBe(true);
+  expect(g.calls[0].thinkingLevel).toBe("medium");
+  expect(g.calls[0].timeoutMs).toBe(180_000);
+  expect(g.calls.slice(1).every(c => c.thinkingLevel === undefined && c.timeoutMs === 90_000)).toBe(true);
 });

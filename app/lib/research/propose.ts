@@ -5,8 +5,10 @@ import type { Page } from "./site";
 import { timed } from "./timing";
 
 const COUNT = 3;
-// 案づくりだけ考える深さを下げる（評価役は既定のまま）。2026-12-05 計測: low は案づくり41秒・残った文 5/6/6、medium は63秒・8/8/5、既定は88秒
-const DRAFT_THINKING = "low";
+// 案づくりだけ考える深さを下げる（評価役は既定のまま）。2026-12-05 に10ページの fixture で計測 —
+// 既定: 案づくり88秒・残った文 9/6/8、medium: 63秒・8/8/5、low: 39〜52秒・4/4/2（少なすぎ）
+const DRAFT_THINKING = "medium";
+const DRAFT_TIMEOUT_MS = 180_000;
 const PROMPT_CHARS_PER_PAGE = 6000;
 
 const PROPOSALS_SCHEMA = {
@@ -75,6 +77,7 @@ export async function draftProposals(gemini: Gemini, args: ProposeArgs): Promise
       text: prompt(args, note),
       schema: PROPOSALS_SCHEMA,
       thinkingLevel: DRAFT_THINKING,
+      timeoutMs: DRAFT_TIMEOUT_MS,
     }));
     note = `前回は案が${drafts.length}つでした。必ず${COUNT}つ返してください。`;
   }

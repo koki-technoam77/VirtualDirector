@@ -4,6 +4,8 @@ import type { ScriptLine } from "../types";
 import type { Page } from "./site";
 import { timed } from "./timing";
 
+const VERIFY_TIMEOUT_MS = 90_000;
+
 const norm = (s: string) => s.replace(/[\s\p{P}\p{S}]/gu, "");
 
 // 引用が、空白と句読点を除いて、サイトの本文にひと続きで現れるか
@@ -53,6 +55,7 @@ export async function verifyScript(gemini: Gemini, script: ScriptLine[], pages: 
       "各項目について、台本の文が引用に書かれていることだけを述べていれば supported を true、" +
       "引用に無い断定（程度・保証・数字・範囲の言い過ぎ）を含むなら false にしてください。index は項目の番号です。\n\n" + items,
     schema: VERDICT_SCHEMA,
+    timeoutMs: VERIFY_TIMEOUT_MS,
   }));
   // 判定が返らなかった項目は、確かめられなかったので外す
   const supported = new Set(verdicts.filter(v => v.supported).map(v => v.index));

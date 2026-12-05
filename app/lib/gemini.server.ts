@@ -5,8 +5,9 @@ export const MODELS = { judge: "gemini-4-carbon", editor: "gemini-4-neon" } as c
 export type VideoInput = { uri: string; mimeType?: string; startSec?: number; endSec?: number; transcriptOnly?: boolean };
 
 export interface Gemini {
+  // timeoutMs: 1回のHTTP呼び出しの上限。省くと上限なし（json() の再試行は1回ごとに数える）
   // thinkingLevel: docs（ai.google.dev/gemini-api/docs/thinking）の generation_config.thinking_level。省くとモデルの既定
-  json<T>(args: { model: string; system?: string; text: string; videos?: VideoInput[]; schema: object; thinkingLevel?: "low" | "medium" | "high" }): Promise<T>;
+  json<T>(args: { model: string; system?: string; text: string; videos?: VideoInput[]; schema: object; thinkingLevel?: "low" | "medium" | "high"; timeoutMs?: number }): Promise<T>;
   uploadFile(args: { body: ReadableStream; sizeBytes: number; mimeType: string; name: string }):
     Promise<{ uri: string; mimeType: string; expiresAt: string }>;
 }
@@ -49,7 +50,16 @@ export function createGemini(apiKey: string, fetchImpl: Fetch = (...a) => fetch(
     };
     if (args.system) payload.system_instruction = args.system;
     if (args.thinkingLevel) payload.generation_config = { thinking_level: args.thinkingLevel };
-    const out = await call("/v1beta/interactions", { method: "POST", headers: interactionHeaders, body: JSON.stringify(payload) });
+    const init: RequestInit = { method: "POST", headers: interactionHeaders, body: JSON.stringify(payload) };
+    if (args.timeoutMs !== undefined) init.signal = AbortSignal.timeout(args.timeoutMs);
+    let out: any;
+    try {
+      out = await call("/v1beta/interactions", init);
+    } catch (e) {
+      // 中断の例外は URL を含みうるので、固定の文に置き換える
+      if (args.timeoutMs !== undefined && (e as Error)?.name === "TimeoutError") throw new Error(`Gemini の返事が${args.timeoutMs}ミリ秒以内に来なかった`);
+      throw e;
+    }
     return outputText(out);
   }
 
