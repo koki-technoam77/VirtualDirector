@@ -46,7 +46,7 @@ export function fakeDb(init: { rubrics?: Record<string, Rubric> } = {}): Db & { 
     d1: undefined as unknown as D1Database,
     projectExists: unused, getTake: unused, insertTake: unused,
     listBenchmarks: unused, listPlaybookRules: unused, createProject: unused, getProject: unused, setProjectStep: unused,
-    saveSiteProfile: unused, markNeedsDescription: unused, markFailed: unused, restartResearch: unused,
+    saveSiteProfile: unused, markNeedsDescription: unused, markFailed: unused, restartResearch: unused, submitDescription: unused,
     replaceProposals: unused, listProposals: unused, chooseProposal: unused, getProjectState: unused,
     async getRubric(industry) { return saved.rubrics[industry] ?? null; },
     async saveRubric(rubric) { saved.rubrics[rubric.industry] = rubric; },

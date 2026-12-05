@@ -4,21 +4,18 @@ import { createDb, type Db } from "../app/lib/db.server";
 import { createGemini } from "../app/lib/gemini.server";
 import { proposeVideos } from "../app/lib/research/propose";
 import { getRubric } from "../app/lib/research/rubric";
-import { fetchSite, isTooThin, profileSite, type Page } from "../app/lib/research/site";
+import { isTooThin, profileSite, type Page } from "../app/lib/research/site";
 import { SEED_RUBRIC } from "../app/lib/rubric-seed";
 import type { Rubric, SiteProfile } from "../app/lib/types";
 import { createYouTube } from "../app/lib/youtube.server";
+import { projectPages } from "./research-pages";
 
+// description を渡さなければ、projects.description に保存してある説明を使う（やり直しでも同じ）
 export type ResearchParams = { projectId: string; description?: string };
 
 // 画面に出す段の名前（projects.step に入る）
 export const RESEARCH_STEPS = ["サイトを読む", "競合の動画を見る", "提案を作る"] as const;
 type ResearchStep = (typeof RESEARCH_STEPS)[number];
-
-// 貼り付けてもらった説明を1ページとして扱うときのURL。画面ではリンクにせず「いただいた説明」と出す
-export const DESCRIPTION_URL = "about:description";
-// サイトの本文は、モデルに見せる長さ（site.ts と同じ6000文字）までで持つ。段の戻り値を小さく保つため
-const PAGE_CHARS = 6000;
 
 // 既定（5回・指数的に待つ）だと失敗が分かるまで5分ほどかかるので、少なめにする
 const AI_STEP: WorkflowStepConfig = { retries: { limit: 2, delay: "5 seconds", backoff: "exponential" }, timeout: "5 minutes" };
@@ -39,9 +36,7 @@ export class ResearchWorkflow extends WorkflowEntrypoint<Env, ResearchParams> {
         await db.setProjectStep(projectId, "サイトを読む");
         const project = await db.getProject(projectId);
         if (!project) throw new Error(`project ${projectId} not found`);
-        const fetched = await fetchSite(project.url);
-        const all = description ? [...fetched, { url: DESCRIPTION_URL, text: description }] : fetched;
-        return all.map(p => ({ url: p.url, text: p.text.slice(0, PAGE_CHARS) }));
+        return projectPages({ url: project.url, description: description ?? project.description });
       });
 
       if (isTooThin(pages)) {

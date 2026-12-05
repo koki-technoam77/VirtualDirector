@@ -16,7 +16,7 @@ const STEPS = [
   { name: "競合の動画を見る", doing: "競合の動画を見ています…" },
   { name: "提案を作る", doing: "提案を作っています…" },
 ] as const;
-// workers/research-workflow.ts の DESCRIPTION_URL と同じ値
+// workers/research-pages.ts の DESCRIPTION_URL と同じ値
 const DESCRIPTION_URL = "about:description";
 const DESCRIPTION_MAX = 6000;
 const POLL_MS = 3000;

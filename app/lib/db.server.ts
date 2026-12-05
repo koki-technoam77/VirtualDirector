@@ -19,6 +19,7 @@ export interface ProjectRow {
   error: string | null;
   industry: string | null;
   site_profile_json: string | null;
+  description: string | null; // 貼り付けてもらった説明。画面には返さない
 }
 export type ProposalWithChoice = Proposal & { chosen: boolean };
 
@@ -50,6 +51,8 @@ export interface Db {
   markFailed(projectId: string, error: string): Promise<void>;
   // from の状態のときだけ researching に戻す。戻したら true（二重に始めないため）
   restartResearch(projectId: string, from: ProjectStatus): Promise<boolean>;
+  // 説明を待っているときだけ、説明を保存して researching に戻す。戻したら true
+  submitDescription(projectId: string, description: string): Promise<boolean>;
   // 提案を入れ替え、プロジェクトを proposed にする
   replaceProposals(projectId: string, proposals: Proposal[]): Promise<void>;
   listProposals(projectId: string): Promise<ProposalWithChoice[]>;
@@ -108,7 +111,7 @@ export function createDb(d1: D1Database): Db {
     },
     async getProject(projectId) {
       return d1
-        .prepare("SELECT id, url, status, step, error, industry, site_profile_json FROM projects WHERE id = ?")
+        .prepare("SELECT id, url, status, step, error, industry, site_profile_json, description FROM projects WHERE id = ?")
         .bind(projectId)
         .first<ProjectRow>();
     },
@@ -131,6 +134,13 @@ export function createDb(d1: D1Database): Db {
       const r = await d1
         .prepare("UPDATE projects SET status = 'researching', step = NULL, error = NULL WHERE id = ? AND status = ?")
         .bind(projectId, from)
+        .run();
+      return r.meta.changes > 0;
+    },
+    async submitDescription(projectId, description) {
+      const r = await d1
+        .prepare("UPDATE projects SET status = 'researching', step = NULL, error = NULL, description = ? WHERE id = ? AND status = 'needs_description'")
+        .bind(description, projectId)
         .run();
       return r.meta.changes > 0;
     },
