@@ -4,6 +4,11 @@ import { randomBytes } from "node:crypto";
 import { isQuoteVerified } from "@/lib/quote";
 import { getProposal, type Proposal } from "@/lib/proposals";
 import type { Article } from "@/lib/articles";
+import type { ChatFn } from "@/lib/angles";
+import { DRAFT_ERROR, generateDraft } from "@/lib/draft";
+import { chat as llmChat } from "@/lib/llm";
+
+const defaultChat: ChatFn = (messages) => llmChat(messages);
 
 export type PickResult = { ok: true; slug: string } | { ok: false; error: string };
 
@@ -46,35 +51,38 @@ export const PICK_MISSING_ERROR =
   "That proposal is no longer available. Please ask for angles again. Nothing was saved.";
 
 // Saves a draft only after re-checking the quote against the transcript the server holds.
-export function pickAngle(
+export async function pickAngle(
   proposalId: string,
   angleIndex: number,
   write: DraftWriter = writeDraftToRepo,
   now: Date = new Date(),
   lookup: (id: string) => Proposal | undefined = getProposal,
-): PickResult {
+  chat: ChatFn = defaultChat,
+): Promise<PickResult> {
   const proposal = lookup(proposalId);
   const angle = proposal?.angles[angleIndex];
   if (!proposal || !angle) return { ok: false, error: PICK_MISSING_ERROR };
   if (!isQuoteVerified(angle.leadQuote, proposal.transcript)) {
     return { ok: false, error: PICK_QUOTE_ERROR };
   }
-  const input = { ...angle, transcript: proposal.transcript, interviewee: proposal.interviewee };
+  const interviewee = proposal.interviewee.trim();
+  const text = await generateDraft(angle, proposal.transcript, interviewee, chat);
+  if (!text) return { ok: false, error: DRAFT_ERROR };
   const article: Article = {
-    slug: slugify(input.headline, now),
-    title: input.headline.trim(),
-    summary: input.opening.trim(),
-    body: "",
-    quotes: [input.leadQuote.trim()],
-    interviewee: input.interviewee.trim(),
-    angle: input.headline.trim(),
+    slug: slugify(text.title, now),
+    title: text.title,
+    summary: text.summary,
+    body: text.body,
+    quotes: text.quotes,
+    interviewee,
+    angle: angle.headline.trim(),
     status: "draft",
     consent: false,
     createdAt: now.toISOString(),
     publishedAt: "",
   };
   try {
-    write(article, input.transcript);
+    write(article, proposal.transcript);
   } catch {
     return { ok: false, error: PICK_WRITE_ERROR };
   }

@@ -113,15 +113,42 @@ describe("pickAngleAction", () => {
     vi.mocked(chat).mockResolvedValue(reply(["We cannot afford it.", "We can", "But we try."]));
     const r = await proposeAnglesAction(null, fd({ transcript, interviewee: "Ann" }));
     if (!r?.ok) throw new Error("expected angles");
-    const ok = await pickAngleAction(null, fd({ proposalId: r.proposalId, angleIndex: "0" }));
-    expect(ok?.ok).toBe(true);
-    expect(ok?.message).toMatch(/saved as a draft/i);
+    vi.mocked(chat).mockResolvedValueOnce(
+      JSON.stringify({
+        headline: "Hard Times",
+        summary: "One sentence.",
+        body: "Body.",
+        quotes: ["We cannot afford it.", "But we try."],
+      }),
+    );
+    let digest = "";
+    try {
+      await pickAngleAction(null, fd({ proposalId: r.proposalId, angleIndex: "0" }));
+    } catch (e) {
+      digest = (e as { digest?: string }).digest ?? "";
+    }
+    expect(digest).toContain("NEXT_REDIRECT");
     const saved = fs.readdirSync(path.join(tmp, "content", "articles"));
     expect(saved).toHaveLength(1);
+    expect(digest).toContain(`/desk/drafts/${saved[0].replace(".json", "")}`);
     const article = JSON.parse(fs.readFileSync(path.join(tmp, "content", "articles", saved[0]), "utf8"));
-    expect(article).toMatchObject({ status: "draft", consent: false, interviewee: "Ann" });
+    expect(article).toMatchObject({ status: "draft", consent: false, interviewee: "Ann", body: "Body." });
+    expect(article.quotes).toHaveLength(2);
     const bad = await pickAngleAction(null, fd({ proposalId: r.proposalId, angleIndex: "1" }));
     expect(bad?.ok).toBe(false);
+  });
+  it("shows a retry message and saves nothing when the AI draft fails", async () => {
+    vi.stubEnv("DESK_ENABLED", "1");
+    vi.mocked(chat).mockResolvedValueOnce(reply(["We cannot afford it.", "But we try.", "We cannot"]));
+    const r = await proposeAnglesAction(null, fd({ transcript, interviewee: "Ann" }));
+    if (!r?.ok) throw new Error("expected angles");
+    const dir = path.join(tmp, "content", "articles");
+    const before = fs.existsSync(dir) ? fs.readdirSync(dir).length : 0;
+    vi.mocked(chat).mockRejectedValueOnce(new Error("down"));
+    const res = await pickAngleAction(null, fd({ proposalId: r.proposalId, angleIndex: "0" }));
+    expect(res?.ok).toBe(false);
+    expect(res?.message).toMatch(/could not be written.*try again/i);
+    expect(fs.existsSync(dir) ? fs.readdirSync(dir).length : 0).toBe(before);
   });
   it("refuses a missing, blank or malformed angle index and writes nothing", async () => {
     vi.stubEnv("DESK_ENABLED", "1");

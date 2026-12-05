@@ -1,6 +1,7 @@
 "use server";
 
 import { randomUUID } from "node:crypto";
+import { redirect } from "next/navigation";
 import { proposeAngles, type Angle } from "@/lib/angles";
 import { isDeskEnabled } from "@/lib/desk";
 import { chat } from "@/lib/llm";
@@ -26,9 +27,9 @@ export async function pickAngleAction(_prev: PickState, formData: FormData): Pro
     return { ok: false, message: BAD_PICK };
   }
   const index = Number(raw.trim());
-  const r = pickAngle(String(formData.get("proposalId") ?? ""), index);
+  const r = await pickAngle(String(formData.get("proposalId") ?? ""), index);
   if (!r.ok) return { ok: false, message: r.error };
-  return { ok: true, message: `Saved as a draft: ${r.slug}` };
+  redirect(`/desk/drafts/${r.slug}`);
 }
 
 // Proposes angles only. Never writes anything to disk.

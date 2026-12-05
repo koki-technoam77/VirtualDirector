@@ -1,0 +1,5 @@
+# Holdout 003-draft-from-angle
+
+1. **Given** a draft whose stored transcript contains "We cannot stop", **when** I replace a quote with the selection "We can" (a selection ending inside a word), **then** the replacement is refused, the stored quotes are unchanged, and the check uses the transcript stored on the server, not any text sent by the browser.
+2. **Given** the AI draft generation throws or returns malformed output when an angle is picked, **when** the pick is processed, **then** no article file and no transcript file is written (no orphan files), the editor sees a retry message, and the same proposal can be picked again.
+3. **Given** a saved draft whose stored quote is no longer in the transcript, **when** the draft page is rendered, **then** that quote is flagged as a problem, because the check runs on every render. **And given** I save edits to headline, summary and body, **then** `status`, `consent`, `publishedAt`, `quotes`, `slug` and `createdAt` are unchanged in the file.

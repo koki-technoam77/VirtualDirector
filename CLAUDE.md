@@ -27,6 +27,13 @@ The AI never publishes on its own.
   AI-written text is always shown as a proposal; checking its claims is the editor's job,
   and the editor checklist is where the product asks for that check.
 - A pick without an explicit, valid angle index is rejected.
+- Ruling (after request 003 failed review three times): the same principle covers style.
+  Code must not enforce sentence counts, length or style of prose (for example "one-sentence
+  summary" is a prompt instruction and a hint shown to the editor, not a validation rule).
+  Code only checks that required fields are non-empty.
+- Ruling: the editor desk is a local, single-user, single-tab tool. Multi-tab races,
+  concurrent editors, double submissions of a stale form and disk-full conditions are out of
+  scope and can never be blocking. Normal sequential use must work.
 
 ## Design rulings (added after request 002 failed review three times)
 - Quote verification has ONE implementation: `lib/quote.ts`. A quote is verified when,
