@@ -26,6 +26,7 @@ import {
   VIDEO_ID,
 } from "@/lib/videos";
 import { NO_SPEECH_MESSAGE } from "@/lib/video-messages";
+import { pipelineJob, runCloudRunJob, type DispatchFn } from "@/lib/cloud-run";
 
 export type JobStatus = "queued" | "running" | "done" | "failed";
 export type Job = { status: JobStatus; step: string; error?: string; updatedAt: string };
@@ -50,6 +51,7 @@ export type PipelineDeps = {
   chat: ChatFn;
   render: (id: string, shortId: string, root: string) => Promise<Result>;
   probe: (sourcePath: string) => Promise<number>;
+  dispatch: DispatchFn; // starts the Cloud Run job for one video (only when PIPELINE_JOB is set)
 };
 export type PipelineOptions = PlanOptions & {
   terms?: string[]; // important words added to the speech-to-text vocabulary hint
@@ -84,10 +86,14 @@ const defaultDeps: PipelineDeps = {
   // Shorts are drafts: rendering needs no expert approval (approval gates publishing only).
   render: (id, shortId, root) => renderShort(id, shortId, root, undefined, undefined, undefined, undefined, true),
   probe: probeDuration,
+  dispatch: (job, args) => runCloudRunJob(job, args),
 };
 
 const jobFile = (id: string, root: string) => path.join(videoDir(id, root), "job.json");
 const resultFile = (id: string, root: string) => path.join(videoDir(id, root), "result.json");
+// The switches a Cloud Run job needs, saved next to the recording when the job is started.
+const optionsFile = (id: string, root: string) => path.join(videoDir(id, root), "options.json");
+type SavedOptions = Pick<PipelineOptions, "max" | "target" | "music" | "effects" | "perShort" | "terms">;
 
 function readJson<T>(file: string): T | null {
   try {
@@ -211,8 +217,30 @@ export async function startShortsJob(
   const saved = await createVideoFromStream(input.title, input.filename, input.contentType, input.size, input.body, root);
   if (!saved.ok) return saved;
   writeJob(saved.id, root, "queued", STEP_QUEUED);
-  void enqueue(() => runPipeline(saved.id, options));
+  const job = pipelineJob();
+  if (!job) {
+    void enqueue(() => runPipeline(saved.id, options));
+    return { ok: true, id: saved.id };
+  }
+  // On Cloud Run every recording gets its own job execution, so a render never depends on
+  // this web instance staying alive. The job reads options.json and writes job.json itself.
+  const { max, target, music, effects, perShort, terms } = options;
+  const saveable: SavedOptions = { max, target, music, effects, perShort, terms };
+  fs.writeFileSync(optionsFile(saved.id, root), JSON.stringify(saveable, null, 2));
+  try {
+    await (options.deps?.dispatch ?? defaultDeps.dispatch)(job, [saved.id]);
+  } catch (e) {
+    writeJob(saved.id, root, "failed", STEP_QUEUED, e instanceof Error ? e.message : "The render job could not be started.");
+  }
   return { ok: true, id: saved.id };
+}
+
+// Cloud Run job entry: runs the pipeline for a recording the web service already stored.
+export async function runSavedJob(id: string, options: PipelineOptions = {}): Promise<PipelineOutcome> {
+  const root = options.root ?? process.cwd();
+  if (!readJob(id, root)) return { ok: false, step: STEP_QUEUED, error: `There is no job ${id}.` };
+  const saved = readJson<SavedOptions>(optionsFile(id, root)) ?? {};
+  return runPipeline(id, { ...saved, ...options, root });
 }
 
 // Command-line entry: store a file from disk and run the whole pipeline to the end.

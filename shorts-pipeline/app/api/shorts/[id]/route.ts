@@ -1,8 +1,8 @@
-import { handleJob, handleOptions } from "@/lib/shorts-api";
+import { guard, handleJob, handleOptions } from "@/lib/shorts-api";
 
 export const dynamic = "force-dynamic";
 
 export const OPTIONS = () => handleOptions();
-export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }) {
-  return handleJob((await params).id);
+export async function GET(request: Request, { params }: { params: Promise<{ id: string }> }) {
+  return guard(request) ?? handleJob((await params).id);
 }
