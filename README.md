@@ -63,11 +63,11 @@ What the record shows, including what went wrong:
   no handler, quotes verified against words that were never said, and a transcription call that
   would have sent the recording and the API key to the wrong provider.
 - **A strict reviewer shipped nothing.** The first real request failed three attempts on
-  exotic findings. The factory was changed four times to converge: severity gating, a
+  exotic findings. The factory was then changed in steps to converge: severity gating, a
   re-review that only verifies fixes, binding design rulings, an advisory backlog.
-- **Ambiguous design stops the line; a human ruling restarts it.** One request failed six
-  reviews in 18 minutes and passed in two and a half minutes after four lines of rulings were
-  written into `CLAUDE.md`.
+- **Ambiguous design stops the line; a human ruling restarts it.** Request 002 failed six
+  reviews over two runs (about 18 minutes of wall clock). After a few lines of design rulings
+  were written into `CLAUDE.md`, the third run integrated it in two and a half minutes.
 - **"Passed" still lied once.** The request to remove an old feature passed review, but the
   builder had no permission to delete files and only removed the links. It was caught by
   looking at the tree and fixed by hand (commit `db80277`).
