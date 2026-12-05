@@ -1,4 +1,5 @@
 import { execFile } from "node:child_process";
+import { NO_SPEECH_MESSAGE } from "@/lib/video-messages";
 
 const AUDIO_SAMPLE_RATE = "16000";
 const FFMPEG_TIMEOUT_MS = 10 * 60_000;
@@ -129,11 +130,20 @@ export function detectSilences(sourcePath: string): Promise<TimeRange[]> {
 export function extractAudio(sourcePath: string, outPath: string): Promise<void> {
   const args = ["-y", "-i", sourcePath, "-vn", "-ac", "1", "-ar", AUDIO_SAMPLE_RATE, "-f", "mp3", outPath];
   return new Promise((resolve, reject) => {
-    execFile("ffmpeg", args, { timeout: FFMPEG_TIMEOUT_MS }, (err) => {
+    execFile("ffmpeg", args, { timeout: FFMPEG_TIMEOUT_MS }, async (err) => {
       if (!err) return resolve();
-      const missing = (err as NodeJS.ErrnoException).code === "ENOENT";
-      reject(new Error(missing ? "ffmpeg is not installed" : "ffmpeg could not read this recording"));
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") return reject(new Error("ffmpeg is not installed"));
+      // A screen recording made without a microphone is a readable video with no sound: say so, since retrying cannot help.
+      reject(new Error((await hasNoAudioStream(sourcePath)) ? NO_SPEECH_MESSAGE : "ffmpeg could not read this recording"));
     });
+  });
+}
+
+// True only when ffprobe reads the file and finds no audio stream in it.
+function hasNoAudioStream(sourcePath: string): Promise<boolean> {
+  const args = ["-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "csv=p=0", sourcePath];
+  return new Promise((resolve) => {
+    execFile("ffprobe", args, { timeout: FFMPEG_TIMEOUT_MS }, (err, out) => resolve(!err && String(out).trim() === ""));
   });
 }
 
