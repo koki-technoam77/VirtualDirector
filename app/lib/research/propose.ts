@@ -2,6 +2,7 @@ import { MODELS, type Gemini } from "../gemini.server";
 import type { PlaybookRule, Proposal, Rubric, ScriptLine, SiteProfile } from "../types";
 import { quoteExists, verifyScript } from "./facts";
 import type { Page } from "./site";
+import { timed } from "./timing";
 
 const COUNT = 3;
 const PROMPT_CHARS_PER_PAGE = 6000;
@@ -59,26 +60,33 @@ export function pointAtSource(line: ScriptLine, pages: Page[]): ScriptLine {
   return { ...line, sourceUrl: page?.url };
 }
 
-export async function proposeVideos(
-  gemini: Gemini,
-  args: { profile: SiteProfile; pages: Page[]; rubric: Rubric; rules: PlaybookRule[] },
-): Promise<Proposal[]> {
-  const known = new Set(args.rubric.criteria.map(c => c.id));
+type ProposeArgs = { profile: SiteProfile; pages: Page[]; rubric: Rubric; rules: PlaybookRule[] };
+
+// 案を3つ作る（数が足りなければ1度だけ頼み直す）。事実の確認はまだしない
+export async function draftProposals(gemini: Gemini, args: ProposeArgs): Promise<Proposal[]> {
   let drafts: Proposal[] = [];
   let note = "";
   for (let attempt = 0; attempt < 2 && drafts.length < COUNT; attempt++) {
-    drafts = await gemini.json<Proposal[]>({
+    drafts = await timed("draft", () => gemini.json<Proposal[]>({
       model: MODELS.editor,
       system: "あなたは店舗・医院のショート動画を企画する編集者です。サイトに書かれていることだけを事実として使います。",
       text: prompt(args, note),
       schema: PROPOSALS_SCHEMA,
-    });
+    }));
     note = `前回は案が${drafts.length}つでした。必ず${COUNT}つ返してください。`;
   }
   if (drafts.length < COUNT) throw new Error(`提案が${COUNT}つそろわなかった（${drafts.length}つ）`);
+  return drafts.slice(0, COUNT);
+}
 
+// 案ごとに台本の事実を確かめ、出典を正しいページに付け直す（3案は並べて確かめる）
+export async function checkFacts(
+  gemini: Gemini,
+  args: { drafts: Proposal[]; pages: Page[]; rubric: Rubric },
+): Promise<Proposal[]> {
+  const known = new Set(args.rubric.criteria.map(c => c.id));
   return Promise.all(
-    drafts.slice(0, COUNT).map(async draft => {
+    args.drafts.map(async draft => {
       const { kept } = await verifyScript(gemini, draft.script, args.pages);
       return {
         ...draft,
@@ -87,4 +95,9 @@ export async function proposeVideos(
       };
     }),
   );
+}
+
+export async function proposeVideos(gemini: Gemini, args: ProposeArgs): Promise<Proposal[]> {
+  const drafts = await draftProposals(gemini, args);
+  return checkFacts(gemini, { drafts, pages: args.pages, rubric: args.rubric });
 }

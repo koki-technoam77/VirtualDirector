@@ -1,5 +1,5 @@
-import { expect, test } from "vitest";
-import { pointAtSource, proposeVideos } from "../../app/lib/research/propose";
+import { expect, test, vi } from "vitest";
+import { checkFacts, draftProposals, pointAtSource, proposeVideos } from "../../app/lib/research/propose";
 import { MODELS } from "../../app/lib/gemini.server";
 import { SEED_RUBRIC } from "../../app/lib/rubric-seed";
 import type { SiteProfile } from "../../app/lib/types";
@@ -70,4 +70,30 @@ test("どのページにも引用が無い文は、モデルが書いたURLを�
   expect(out.sourceQuote).toBe("どこにも無い文です");
   const plain = { text: "こんにちは。", factual: false };
   expect(pointAtSource(plain, PAGES)).toBe(plain);
+});
+
+test("案づくりと事実確認は別の関数。案づくりは評価役を呼ばず、事実確認は案を作り直さない", async () => {
+  const draftGemini = fakeGemini([draftOf(3)]);
+  const drafts = await draftProposals(draftGemini, ARGS);
+  expect(drafts).toHaveLength(3);
+  expect(draftGemini.calls).toHaveLength(1);
+  expect(draftGemini.calls[0].model).toBe(MODELS.editor);
+
+  const checkGemini = fakeGemini([OK, OK, OK]);
+  const out = await checkFacts(checkGemini, { drafts, pages: PAGES, rubric: SEED_RUBRIC });
+  expect(checkGemini.calls).toHaveLength(3);
+  expect(checkGemini.calls.every(c => c.model === MODELS.judge)).toBe(true);
+  expect(out[0].script[1].sourceUrl).toBe("https://ex.jp/hours");
+});
+
+test("Gemini を呼ぶたびに、ラベルと所要ミリ秒だけをログに出す（本文・URL・キーは出さない）", async () => {
+  const log = vi.spyOn(console, "log").mockImplementation(() => {});
+  try {
+    await proposeVideos(fakeGemini([draftOf(3), OK, OK, OK]), ARGS);
+    const lines = log.mock.calls.map(c => String(c[0]));
+    expect(lines.filter(l => /^gemini draft: \d+ms$/.test(l))).toHaveLength(1);
+    expect(lines.filter(l => /^gemini verify: \d+ms$/.test(l))).toHaveLength(3);
+  } finally {
+    log.mockRestore();
+  }
 });

@@ -2,6 +2,7 @@ import type { Gemini } from "../gemini.server";
 import { MODELS } from "../gemini.server";
 import type { ScriptLine } from "../types";
 import type { Page } from "./site";
+import { timed } from "./timing";
 
 const norm = (s: string) => s.replace(/[\s\p{P}\p{S}]/gu, "");
 
@@ -45,14 +46,14 @@ export async function verifyScript(gemini: Gemini, script: ScriptLine[], pages: 
   if (factual.length === 0) return first;
 
   const items = factual.map((l, index) => `${index}. 台本の文：${l.text}\n   引用：${l.sourceQuote}`).join("\n");
-  const { verdicts } = await gemini.json<{ verdicts: { index: number; supported: boolean }[] }>({
+  const { verdicts } = await timed("verify", () => gemini.json<{ verdicts: { index: number; supported: boolean }[] }>({
     model: MODELS.judge,
     system: "あなたは事実確認の担当です。台本の文が、添えられた引用から言える範囲に収まっているかだけを判定します。",
     text:
       "各項目について、台本の文が引用に書かれていることだけを述べていれば supported を true、" +
       "引用に無い断定（程度・保証・数字・範囲の言い過ぎ）を含むなら false にしてください。index は項目の番号です。\n\n" + items,
     schema: VERDICT_SCHEMA,
-  });
+  }));
   // 判定が返らなかった項目は、確かめられなかったので外す
   const supported = new Set(verdicts.filter(v => v.supported).map(v => v.index));
   const rejected = new Set(factual.filter((_, i) => !supported.has(i)));
