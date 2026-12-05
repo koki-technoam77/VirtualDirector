@@ -9,6 +9,8 @@
     "tests/**/*",
     "container/src/ass.ts",
     "container/src/ffmpeg-args.ts",
+    "container/src/prep-parse.ts",
+    "container/src/redact.ts",
     "worker-configuration.d.ts"
   ],
   "compilerOptions": {

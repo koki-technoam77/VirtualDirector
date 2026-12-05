@@ -5,3 +5,7 @@ R2_ACCESS_KEY_ID=
 R2_SECRET_ACCESS_KEY=
 LOCAL_DEV=
 LOCAL_BASE_URL=
+# Local-only debug route for the render container (api/debug/render). Never put these in wrangler.jsonc.
+# DEBUG_CONTAINER_BASE_URL is how the Docker container reaches the dev server (needs `wrangler dev --ip 0.0.0.0` / vite --host).
+DEBUG_ROUTES=
+DEBUG_CONTAINER_BASE_URL=

@@ -1,6 +1,7 @@
 import { createRequestHandler } from "react-router";
 
 export { ResearchWorkflow } from "./research-workflow";
+export { RenderContainer } from "./render-container";
 
 const requestHandler = createRequestHandler(
   () => import("virtual:react-router/server-build"),
