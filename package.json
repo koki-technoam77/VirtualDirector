@@ -11,7 +11,7 @@
 		"cf-typegen": "wrangler types",
 		"postinstall": "wrangler types",
 		"test": "vitest run",
-		"build:container": "esbuild container/src/render.ts --bundle --platform=node --target=node22 --format=esm --outfile=container/dist/render.mjs"
+		"build:container": "esbuild container/src/render.ts container/src/prep.ts --bundle --platform=node --target=node22 --format=esm --out-extension:.js=.mjs --outdir=container/dist"
 	},
 	"dependencies": {
 		"aws4fetch": "^1.0.20",

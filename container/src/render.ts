@@ -3,6 +3,7 @@ import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { buildAss } from "./ass";
+import { redactUrls } from "./redact";
 import { buildFfmpegArgs, clipDuration, type RenderJob, type RenderResult } from "./ffmpeg-args";
 
 async function readStdin(): Promise<string> {
@@ -17,7 +18,7 @@ function runFfmpeg(args: string[]): Promise<void> {
     let stderr = "";
     child.stderr.on("data", (d) => { stderr = (stderr + d).slice(-4000); });
     child.on("error", reject);
-    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}: ${stderr}`))));
+    child.on("close", (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg exited with ${code}: ${redactUrls(stderr)}`))));
   });
 }
 
@@ -44,7 +45,7 @@ async function main() {
   try {
     result = await render(JSON.parse(await readStdin()) as RenderJob);
   } catch (e) {
-    result = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    result = { ok: false, error: redactUrls(e instanceof Error ? e.message : String(e)) };
   }
   process.stdout.write(JSON.stringify(result) + "\n");
   process.exit(result.ok ? 0 : 1);

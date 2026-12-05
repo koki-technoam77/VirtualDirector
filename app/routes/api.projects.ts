@@ -1,13 +1,20 @@
 import { env } from "cloudflare:workers";
 
-import { handleCreateProject, type IntakeEnv } from "../lib/create-project.server";
+import { startResearch } from "../../workers/research-workflow";
 import { createDb } from "../lib/db.server";
+import { handleCreateProject } from "../lib/intake";
 import type { Route } from "./+types/api.projects";
 
-// CREATE_PASSCODE is an optional var (set in .dev.vars), so it is not in the generated Env type.
-const intakeEnv = env as unknown as IntakeEnv;
-
-// Landing form target: creates a project and redirects to /app/p/<id>.
+// プロジェクトを作り、調査の流れを始める。
 export async function action({ request }: Route.ActionArgs) {
-  return handleCreateProject({ request, db: createDb(env.DB), env: intakeEnv, workflow: env.RESEARCH_WORKFLOW });
+  if (request.method !== "POST") return Response.json({ error: "POST だけ使えます" }, { status: 405 });
+  const db = createDb(env.DB);
+  return handleCreateProject(request, {
+    async create(url) {
+      const id = crypto.randomUUID().replaceAll("-", "");
+      await db.createProject({ id, url });
+      await startResearch(env.RESEARCH_WORKFLOW, db, { projectId: id }, id);
+      return id;
+    },
+  });
 }

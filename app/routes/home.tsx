@@ -1,9 +1,12 @@
+import { useSearchParams } from "react-router";
+
 import type { Route } from "./+types/home";
+import { intakeErrorMessage } from "../lib/intake";
 import { HeroFlow } from "../components/landing/HeroFlow";
 import { RecutRounds } from "../components/landing/RecutRounds";
 import { SamplePhone, VideoPlaceholder } from "../components/landing/SamplePhone";
 
-// プロジェクトを作る API（POST /api/projects）ができたので true。
+// プロジェクトを作る API（POST /api/projects）を受け付けるか。
 export const INTAKE_OPEN = true;
 
 const REPO_URL = "https://github.com/koki-technoam77/VirtualDirector";
@@ -190,7 +193,7 @@ export default function Home() {
               <Eyebrow>はじめる</Eyebrow>
               <h2 className={h2Class}>URLを入れて、始めましょう</h2>
               <p className="mt-6 max-w-md leading-8 text-stone-700">
-                サイトのURLと合言葉を入れてください。いまは試作中のため、始められるのは合言葉をご存じの方だけです。
+                サイトのURLを入れてください。いまは試作中のため、うまく動かないことがあります。
               </p>
             </div>
             <StartForm />
@@ -215,19 +218,30 @@ const fieldClass =
 
 function StartForm() {
   const formProps = INTAKE_OPEN ? { method: "post" as const, action: "/api/projects" } : {};
+  // POST /api/projects が受け付けなかったときは /?error=... に戻ってくる
+  const error = intakeErrorMessage(useSearchParams()[0].get("error"));
   return (
     <form {...formProps} className="rounded-3xl border border-stone-200 bg-stone-50 p-6 sm:p-8">
       <div>
         <label htmlFor="intake-url" className="text-sm font-bold">
           サイトのURL
         </label>
-        <input id="intake-url" name="url" type="url" required autoComplete="url" placeholder="https://" className={fieldClass} />
-      </div>
-      <div className="mt-6">
-        <label htmlFor="intake-passcode" className="text-sm font-bold">
-          合言葉
-        </label>
-        <input id="intake-passcode" name="passcode" type="password" required autoComplete="off" className={fieldClass} />
+        <input
+          id="intake-url"
+          name="url"
+          type="url"
+          required
+          autoComplete="url"
+          placeholder="https://"
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? "intake-error" : undefined}
+          className={fieldClass}
+        />
+        {error && (
+          <p id="intake-error" role="alert" className="mt-3 text-sm font-bold text-red-700">
+            {error}
+          </p>
+        )}
       </div>
       <button
         type="submit"
