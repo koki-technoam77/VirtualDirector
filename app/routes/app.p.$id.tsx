@@ -65,7 +65,7 @@ export default function ProjectPage({ params, loaderData }: Route.ComponentProps
           <section aria-labelledby="shorts-heading" className={card}>
             <SectionHeading id="shorts-heading">④ ショート動画</SectionHeading>
             <div className="mt-4">
-              <GenerationPanel projectId={params.id} takeId={takeId} />
+              <GenerationPanel projectId={params.id} takeId={takeId} saved={state.generation} />
             </div>
           </section>
         )}
