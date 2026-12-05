@@ -63,3 +63,8 @@ test("話していない言葉、使っていない区間の言葉は通らな�
   expect(checkCaptions(R({ segments: [{ start: 312, end: 335 }],
     captions: [{ start: 0, end: 3, text: "表面麻酔を使っています" }] }), T)).toHaveLength(1);
 });
+test("言いよどみだけ・記号だけ・記号つきの字幕は通らない", () => {
+  for (const text of ["えーと", "♪", "。。。", "痛みが心配な方は👍"]) {
+    expect(checkCaptions(R({ captions: [{ start: 0, end: 3, text }] }), T)).toHaveLength(1);
+  }
+});

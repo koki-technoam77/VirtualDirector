@@ -84,7 +84,7 @@ export function snapToSilence(segments: Segment[], silences: Silence[], maxShift
 function normalize(text: string): string {
   let t = text;
   for (const f of FILLERS) t = t.split(f).join("");
-  return t.replace(/[\s\p{P}\p{S}]/gu, "");
+  return t.replace(/[\s\p{P}]/gu, "");
 }
 
 // 字幕が、レシピの区間（前後2秒を含む）に重なる文字起こしの行の中に、ひと続きで現れるか確かめる。
@@ -100,7 +100,9 @@ export function checkCaptions(recipe: Recipe, transcript: Transcript): string[] 
   const problems: string[] = [];
   recipe.captions.forEach((c, i) => {
     const n = normalize(c.text);
-    if (n !== "" && !spoken.includes(n)) {
+    if (n === "") {
+      problems.push(`字幕${i + 1}「${c.text}」には、話された言葉が含まれていません。話した言葉だけで字幕を作ってください。`);
+    } else if (!spoken.includes(n)) {
       problems.push(`字幕${i + 1}「${c.text}」は、区間の中で話された言葉に見つかりません。話した言葉だけで字幕を作ってください。`);
     }
   });
