@@ -3,6 +3,9 @@ export type Caption = { start: number; end: number; text: string; emphasis?: str
 export type Recipe = {
   clip: string; version: number; segments: Segment[]; title: string;
   captions: Caption[]; crop: { aspect: "9:16"; x_offset: number };
+  hook?: string; // 画面に出す見出しカード。モデルが書く。話者の言葉ではない
+  description?: string;
+  cautions?: string[]; // 1行ずつ。残した部分が投稿の問題になりうる箇所
 };
 export type TranscriptLine = { start: number; end: number; text: string };
 export type Transcript = { lines: TranscriptLine[]; duration: number };

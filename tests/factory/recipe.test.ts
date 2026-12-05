@@ -39,6 +39,13 @@ test("見出しが20文字を超えると不合格、20文字ちょうどは合�
   expect(validateRecipe(R({ title: "あ".repeat(21) }), 600)).not.toEqual([]);
   expect(validateRecipe(R({ title: "あ".repeat(20) }), 600)).toEqual([]);
 });
+test("フックは28文字まで。空白だけは不合格。なしは合格", () => {
+  expect(validateRecipe(R({ hook: "あ".repeat(28) }), 600)).toEqual([]);
+  const long = validateRecipe(R({ hook: "あ".repeat(29) }), 600);
+  expect(long).not.toEqual([]);
+  expect(long.join("")).toContain("フック");
+  expect(validateRecipe(R({ hook: "  " }), 600).join("")).toContain("フック");
+});
 test("切れ目は0.5秒以内の無音の真ん中に寄せ、遠い無音には寄せない", () => {
   const out = snapToSilence([{ start: 95.2, end: 121.4 }], [{ start: 94.8, end: 95.0 }, { start: 123, end: 124 }]);
   expect(out[0].start).toBeCloseTo(94.9);

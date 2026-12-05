@@ -1,6 +1,7 @@
 import type { Gemini } from "../gemini.server";
 import { MODELS } from "../gemini.server";
-import type { Moment, PlaybookRule, Recipe, Rubric, Transcript } from "../types";
+import type { Moment, PlaybookRule, Recipe, Rubric, Segment, Silence, Transcript } from "../types";
+import { captionsFor } from "./captions";
 import { checkCaptions, validateRecipe } from "./recipe";
 
 const MOMENT_COUNT = 3;
@@ -25,12 +26,15 @@ const MOMENTS_SCHEMA = {
   required: ["moments"],
 };
 
+// モデルが返すのは区間と文言だけ。字幕は返させず、コードが文字起こしから作る。
 const RECIPE_SCHEMA = {
   type: "object",
   properties: {
-    clip: { type: "string" },
-    version: { type: "integer" },
     title: { type: "string" },
+    hook: { type: "string" },
+    description: { type: "string" },
+    emphasis: { type: "array", items: { type: "string" } },
+    cautions: { type: "array", items: { type: "string" } },
     segments: {
       type: "array",
       items: {
@@ -39,26 +43,18 @@ const RECIPE_SCHEMA = {
         required: ["start", "end"],
       },
     },
-    captions: {
-      type: "array",
-      items: {
-        type: "object",
-        properties: {
-          start: { type: "number" },
-          end: { type: "number" },
-          text: { type: "string" },
-          emphasis: { type: "array", items: { type: "string" } },
-        },
-        required: ["start", "end", "text"],
-      },
-    },
     crop: {
       type: "object",
       properties: { aspect: { type: "string", enum: ["9:16"] }, x_offset: { type: "number" } },
       required: ["aspect", "x_offset"],
     },
   },
-  required: ["clip", "version", "title", "segments", "captions", "crop"],
+  required: ["segments", "title", "hook", "description", "emphasis", "cautions", "crop"],
+};
+
+type RecipeReply = {
+  segments: Segment[]; title: string; hook: string; description: string;
+  emphasis: string[]; cautions: string[]; crop: Recipe["crop"];
 };
 
 function transcriptText(t: Transcript): string {
@@ -110,9 +106,9 @@ export async function selectMoments(gemini: Gemini, transcript: Transcript, rubr
 
 // 1版目の編集レシピを作る。使えない場合は、問題を添えて1回だけ作り直させる。
 export async function draftRecipe(gemini: Gemini, args: {
-  moment: Moment; transcript: Transcript; rubric: Rubric; rules: PlaybookRule[]; clipId: string;
+  moment: Moment; transcript: Transcript; rubric: Rubric; rules: PlaybookRule[]; clipId: string; silences: Silence[];
 }): Promise<Recipe> {
-  const { moment, transcript, rubric, rules, clipId } = args;
+  const { moment, transcript, rubric, rules, clipId, silences } = args;
   const editRules = rules.filter(r => r.target === "edit");
   const system = "あなたは短尺動画の編集者です。元動画のどの区間を、どの順に使うかを決める「編集レシピ」を作ります。";
   const text = [
@@ -120,10 +116,13 @@ export async function draftRecipe(gemini: Gemini, args: {
     "",
     "守ること：",
     "- 区間（segments）は元動画の秒で指定します。合計は20〜60秒。区間どうしは元動画の上で重ねません。",
-    "- 字幕（captions）は、書き出したクリップの中の秒で指定します。字幕は、話した言葉だけで作ります。文字起こしにない言葉は書きません。言いよどみは抜いてかまいません。",
-    "- 字幕はクリップの長さの中に収め、互いに重ねず、空にしません。",
-    "- 見出し（title）は20文字以内。crop は aspect を 9:16、x_offset を 0〜1 にします。",
-    `- clip は "${clipId}"、version は 1 にします。`,
+    "- 区間の両端は、文字起こしの行の境目に自動で広げます。字幕はコードが文字起こしから作るので、あなたは字幕を書きません。",
+    "- 見出し（title）は20文字以内。",
+    "- フック（hook）は画面の冒頭に出す見出しで、28文字以内。話者の言葉の引用ではなく、見る人の手を止める短い見出しにします。",
+    "- 説明（description）は、投稿に添える1〜2文。",
+    "- 強調（emphasis）は最大3語。残した話の中にある言葉を、そのままの形で選びます。",
+    "- 注意点（cautions）は1行ずつ。効果の約束、他院との比較、患者さんの体験談を残した場合だけ書き、なければ空にします。",
+    "- crop は aspect を 9:16、x_offset を 0〜1 にします。",
     "",
     "採点基準（この基準で高く評価されるように編集する）：",
     rubricText(rubric),
@@ -134,8 +133,12 @@ export async function draftRecipe(gemini: Gemini, args: {
   ].join("\n");
 
   const ask = async (prompt: string): Promise<Recipe> => {
-    const r = await gemini.json<Recipe>({ model: MODELS.editor, system, text: prompt, schema: RECIPE_SCHEMA });
-    return { ...r, clip: clipId, version: 1 };
+    const r = await gemini.json<RecipeReply>({ model: MODELS.editor, system, text: prompt, schema: RECIPE_SCHEMA });
+    const built = captionsFor({ segments: r.segments, transcript, silences, emphasis: r.emphasis });
+    return {
+      clip: clipId, version: 1, segments: built.ranges, title: r.title, captions: built.captions, crop: r.crop,
+      hook: r.hook, description: r.description, cautions: r.cautions ?? [],
+    };
   };
   const check = (r: Recipe) => [...validateRecipe(r, transcript.duration), ...checkCaptions(r, transcript)];
 

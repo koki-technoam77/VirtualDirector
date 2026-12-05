@@ -6,6 +6,7 @@ export const FILLERS = ["えーと", "えっと", "えー", "あのー", "あの
 const MIN_TOTAL_SEC = 20;
 const MAX_TOTAL_SEC = 60;
 const MAX_TITLE_CHARS = 20;
+const MAX_HOOK_CHARS = 28;
 const CAPTION_CONTEXT_SEC = 2;
 
 const round = (n: number) => Math.round(n * 100) / 100;
@@ -56,6 +57,11 @@ export function validateRecipe(recipe: Recipe, durationSec: number): string[] {
 
   if ([...recipe.title].length > MAX_TITLE_CHARS) {
     problems.push(`見出しが${[...recipe.title].length}文字です。${MAX_TITLE_CHARS}文字以内にしてください。`);
+  }
+  if (recipe.hook !== undefined) {
+    const n = [...recipe.hook].length;
+    if (recipe.hook.trim() === "") problems.push("フックが空です。画面に出す見出しを書いてください。");
+    else if (n > MAX_HOOK_CHARS) problems.push(`フックが${n}文字です。${MAX_HOOK_CHARS}文字以内にしてください。`);
   }
   return problems;
 }
