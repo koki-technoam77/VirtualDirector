@@ -27,10 +27,13 @@ export type R2Env = {
   LOCAL_BASE_URL?: string;
 };
 
-export const isLocalDev = (env: Pick<R2Env, "LOCAL_DEV">) => env.LOCAL_DEV === "1";
-const devUrl = (env: R2Env, key: string) => `${env.LOCAL_BASE_URL}/api/dev/r2/${key}`;
+// What presigning reads from the environment (not the bucket binding).
+export type PresignEnv = Pick<R2Env, "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY" | "LOCAL_DEV" | "LOCAL_BASE_URL">;
 
-async function presign(env: R2Env, method: "PUT" | "GET", key: string, expiresSec: number, contentType?: string): Promise<string> {
+export const isLocalDev = (env: Pick<R2Env, "LOCAL_DEV">) => env.LOCAL_DEV === "1";
+const devUrl = (env: PresignEnv, key: string) => `${env.LOCAL_BASE_URL}/api/dev/r2/${key}`;
+
+async function presign(env: PresignEnv, method: "PUT" | "GET", key: string, expiresSec: number, contentType?: string): Promise<string> {
   if (!env.R2_ACCOUNT_ID || !env.R2_ACCESS_KEY_ID || !env.R2_SECRET_ACCESS_KEY) {
     throw new Error("R2_ACCOUNT_ID / R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY が設定されていません");
   }
@@ -48,12 +51,12 @@ async function presign(env: R2Env, method: "PUT" | "GET", key: string, expiresSe
   return signed.url;
 }
 
-export async function presignPut(env: R2Env, key: string, contentType: string, expiresSec: number): Promise<string> {
+export async function presignPut(env: PresignEnv, key: string, contentType: string, expiresSec: number): Promise<string> {
   if (isLocalDev(env)) return devUrl(env, key);
   return presign(env, "PUT", key, expiresSec, contentType);
 }
 
-export async function presignGet(env: R2Env, key: string, expiresSec: number): Promise<string> {
+export async function presignGet(env: PresignEnv, key: string, expiresSec: number): Promise<string> {
   if (isLocalDev(env)) return devUrl(env, key);
   return presign(env, "GET", key, expiresSec);
 }

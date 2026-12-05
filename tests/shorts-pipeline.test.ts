@@ -223,7 +223,7 @@ describe("handleGenerate", () => {
   test("streams the recording to the service, records the job on the take, and returns the job id", async () => {
     const db = await setup();
     const fetchImpl = fakeService();
-    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: { SHORTS_PIPELINE_URL: "http://pipe.test:9" }, fetchImpl });
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env: { SHORTS_PIPELINE_URL: "http://pipe.test:9", LOCAL_DEV: "1" }, fetchImpl });
     expect(await res.json()).toEqual({ jobId: "v-job1" });
     expect(fetchImpl.calls[0].url).toBe("http://pipe.test:9/api/shorts");
     const headers = fetchImpl.calls[0].init.headers as Record<string, string>;
@@ -563,8 +563,23 @@ describe("pull mode (hosted)", () => {
     expect(await jobOf(db)).toBeNull();
   });
 
-  test("streams instead when presigning is unavailable: local development, or R2 secrets missing", async () => {
-    for (const env of [{ ...HOSTED, LOCAL_DEV: "1" }, { SHORTS_PIPELINE_URL: "https://pipe.example", R2_ACCOUNT_ID: "acct123" }]) {
+  test("outside local development with R2 secrets missing: no service call, no claim left, only the secret NAMES are logged", async () => {
+    const db = await setup();
+    const fetchImpl = fakeService();
+    const env = { SHORTS_PIPELINE_URL: "https://pipe.example", R2_ACCOUNT_ID: "acct123", R2_SECRET_ACCESS_KEY: "r2-secret-value" };
+    const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env, fetchImpl });
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: CONNECTION_MESSAGE });
+    expect(fetchImpl.calls).toHaveLength(0);
+    expect(await jobOf(db)).toBeNull();
+    const out = logged.join("\n");
+    expect(out).toContain("R2_ACCESS_KEY_ID");
+    expect(out).not.toContain("R2_ACCOUNT_ID");
+    expect(out).not.toMatch(/acct123|r2-secret-value/);
+  });
+
+  test("local development still streams, even with R2 secrets set", async () => {
+    for (const env of [{ ...HOSTED, LOCAL_DEV: "1" }, LOCAL]) {
       const db = await setup();
       const fetchImpl = fakeService();
       const res = await handleGenerate({ projectId: "p1", request: post({ takeId: TAKE }), db, bucket: bucket(), env, fetchImpl });

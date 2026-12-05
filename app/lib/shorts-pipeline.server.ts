@@ -1,7 +1,7 @@
 import { redactUrls } from "../../container/src/redact";
 import { isGenerationPlaceholder, type Db } from "./db.server";
 import { JOB_ID } from "./generation-view";
-import { isLocalDev, presignGet, type R2Env } from "./r2.server";
+import { isLocalDev, presignGet, type PresignEnv } from "./r2.server";
 
 // Thin adapter between this app and the standalone shorts-pipeline service.
 // The pipeline turns one recording into up to three finished vertical shorts.
@@ -27,7 +27,7 @@ export type ShortsPipelineEnv = {
   SHORTS_PIPELINE_URL?: string;
   SHORTS_PIPELINE_TOKEN?: string;
   LOCAL_DEV?: string;
-} & Pick<R2Env, "R2_ACCOUNT_ID" | "R2_ACCESS_KEY_ID" | "R2_SECRET_ACCESS_KEY">;
+} & Omit<PresignEnv, "LOCAL_DEV">;
 
 export type GeneratedShort = {
   id: string;
@@ -208,10 +208,10 @@ const extensionFor = (contentType: string | undefined): string => VIDEO_EXTENSIO
 
 const SOURCE_LINK_SECONDS = 3600;
 
-// Real presigned links need the three R2 secrets, and never in local development (those links point at the dev relay,
-// which a hosted service cannot reach).
-const canPresign = (env: ShortsPipelineEnv): boolean =>
-  !isLocalDev(env) && Boolean(env.R2_ACCOUNT_ID && env.R2_ACCESS_KEY_ID && env.R2_SECRET_ACCESS_KEY);
+// Outside local development a recording is always handed over as a link (Cloud Run refuses large bodies), never streamed.
+// Local development streams, because a presigned link there points at the dev relay, which a hosted service cannot reach.
+const missingR2Secrets = (env: ShortsPipelineEnv): string[] =>
+  (["R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY"] as const).filter(name => !env[name]);
 
 type GenerateDb = Pick<Db, "projectExists" | "getTake" | "claimGeneration" | "setGenerationJob" | "releaseGeneration">;
 
@@ -249,6 +249,14 @@ export async function handleGenerate(args: {
   const take = await db.getTake(takeId);
   if (!take || take.project_id !== projectId || !take.source_key) return json({ error: "動画が見つかりません" }, 404);
 
+  if (!isLocalDev(env)) {
+    const missing = missingR2Secrets(env);
+    if (missing.length > 0) {
+      console.error(`shorts-pipeline: cannot hand the recording over, missing secrets: ${missing.join(", ")}`);
+      return json({ error: CONNECTION_MESSAGE }, 503);
+    }
+  }
+
   try {
     const current = take.generation_job_id;
     let expected: string | null = null;
@@ -266,7 +274,7 @@ export async function handleGenerate(args: {
     const previous = { jobId: expected, startedAt: expected ? take.generation_started_at : null };
 
     try {
-      const pull = canPresign(env);
+      const pull = !isLocalDev(env);
       // Pull mode only checks the object is there; the service downloads it. Streaming opens its body.
       const object = pull ? await bucket.head(take.source_key) : await bucket.get(take.source_key);
       if (!object) {
@@ -277,7 +285,7 @@ export async function handleGenerate(args: {
       const filename = `take-${take.number}.${extensionFor(contentType)}`;
       const title = `take-${take.number}`;
       const jobId = pull
-        ? await startGeneration({ baseUrl, sourceUrl: await presignGet(env as R2Env, take.source_key, SOURCE_LINK_SECONDS), filename, title, token, fetchImpl })
+        ? await startGeneration({ baseUrl, sourceUrl: await presignGet(env, take.source_key, SOURCE_LINK_SECONDS), filename, title, token, fetchImpl })
         : await startGeneration({ baseUrl, body: (object as R2ObjectBody).body, filename, title, contentType, contentLength: object.size, token, fetchImpl });
       await db.setGenerationJob(takeId, placeholder, jobId);
       return json({ jobId });
